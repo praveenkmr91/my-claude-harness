@@ -376,6 +376,12 @@
           },
           {
             "type": "command",
+            "command": "bash $HOME/.claude/hooks/commit-review-notice.sh",
+            "if": "Bash(git:*)",
+            "timeout": 6
+          },
+          {
+            "type": "command",
             "command": "bash $HOME/.claude/hooks/inject-once.sh external-io.md '(^|[^[:alnum:]_./-])(gh|curl)([[:space:]]|$)'",
             "if": "Bash(gh:*)",
             "timeout": 5

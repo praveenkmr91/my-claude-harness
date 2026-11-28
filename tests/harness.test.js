@@ -175,6 +175,7 @@ test.describe('rule and hook agree', () => {
     ['settings.json', /"if": "Bash\(curl:\*\)",[^}]*inject-once\.sh external-io\.md[^"]*"|inject-once\.sh external-io\.md[^"]*",[^}]*"if": "Bash\(curl:\*\)"/, 'CLAUDE.md', /injected on the first MCP, `gh` or `curl` call/],
     ['settings.json', /inject-once\.sh review-battery\.md '\(\^\|:\)\(implementer\|code-reviewer\|/, 'review-battery.md', /or its first implementer or review-agent dispatch/],
     ['settings.json', /inject-once\.sh review-battery\.md '\[\.\]\(jsx\?\|/, 'review-battery.md', /injected on the main thread's first write to a code file/],
+    ['settings.json', /commit-review-notice\.sh",[^}]*"if": "Bash\(git:\*\)"/, 'review-battery.md', /`git commit` while members are owed is told which \(`hooks\/commit-review-notice\.sh`, advisory\)/],
     ['settings.json', /inject-once\.sh peer-sessions\.md/, 'CLAUDE.md', /injected on the first SendMessage/],
     ['settings.json', /inject-once\.sh code-craft\.md '\[\.\]\(tsx\?[^']*\|sh\|[^']*dart\)[$]'/, 'CLAUDE.md', /code-craft\.md`\*\*.*injected on the first Read, Write or Edit of a source file/],
     ['settings.json', /"if": "Bash\(git:\*\)",[^}]*inject-once\.sh committing\.md[^"]*"|inject-once\.sh committing\.md[^"]*",[^}]*"if": "Bash\(git:\*\)"/, 'CLAUDE.md', /committing\.md`\*\*, injected on the first git command/],
