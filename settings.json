@@ -135,6 +135,11 @@
           },
           {
             "type": "command",
+            "command": "bash $HOME/.claude/hooks/review-routing-once.sh battery",
+            "timeout": 5
+          },
+          {
+            "type": "command",
             "command": "bash $HOME/.claude/hooks/correction-learn.sh",
             "timeout": 5
           },

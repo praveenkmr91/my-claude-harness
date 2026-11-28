@@ -164,9 +164,9 @@ def classify(report_scope=False):
         # `high-risk=` prints raw paths ahead of the other keys, so the last match is the classifier's own.
         found=re.findall(r'owed-files=([^\s>]*)',joins)
         for entry in found[-1].split(';') if found else []:
-            member,_,listed=entry.partition(':')
+            members,_,listed=entry.partition(':')
             items=listed.split(',')
-            owed_files[member]=([urllib.parse.unquote(i) for i in items if not i.startswith('+')],sum(int(i[1:]) for i in items if i.startswith('+')))
+            for member in members.split(','): owed_files[member]=([urllib.parse.unquote(i) for i in items if not i.startswith('+')],sum(int(i[1:]) for i in items if i.startswith('+')))
     return verb,lenses,required,owed_files
 def unshown_line(member,files):
     paths,more=files

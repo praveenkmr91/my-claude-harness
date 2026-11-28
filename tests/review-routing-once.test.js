@@ -87,3 +87,78 @@ test('review-routing: PR asks trigger and scope lenses to the PR diff', () => {
   assert.match(joins, /added=2 new-files=1 pr=123>/);
   fs.rmSync(home, { recursive: true, force: true });
 });
+
+test('review-routing battery: the member rules load on a review ask once the session has written or delegated', async (t) => {
+  const home = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'routing-battery-'));
+  fs.mkdirSync(path.join(home, '.claude'));
+  fs.writeFileSync(path.join(home, '.claude', 'review-battery.md'), 'BATTERY RULES');
+  const flags = [];
+  t.after(() => {
+    fs.rmSync(home, { recursive: true, force: true });
+    for (const flag of flags) fs.rmSync(flag, { force: true });
+  });
+  let sessions = 0;
+  const session = (toolName) => {
+    const id = `harness-battery-${process.pid}-${Date.now()}-${sessions++}`;
+    flags.push(`/tmp/claude-inject-review-battery.md-${id}-main`);
+    const transcript = path.join(home, `${id}.jsonl`);
+    const blocks = toolName ? [{ type: 'tool_use', id: 't1', name: toolName, input: {} }] : [{ type: 'text', text: 'I would use the Edit tool.' }];
+    fs.writeFileSync(transcript, `${JSON.stringify({ type: 'assistant', message: { content: blocks } })}\n`);
+    return { session_id: id, transcript_path: transcript };
+  };
+  const run = (script, args, payload) => execFileSync('bash', [path.join(ROOT, 'hooks', script), ...args], { input: JSON.stringify(payload), cwd: home, encoding: 'utf8', env: { ...process.env, HOME: home } });
+  const battery = (payload) => run('review-routing-once.sh', ['battery'], payload);
+
+  await t.test('a review ask and a done ask each load it, after a write or an agent dispatch', () => {
+    assert.match(battery({ prompt: 'wat about review?', ...session('Edit') }), /review-battery\.md — injected once[\s\S]*BATTERY RULES/);
+    assert.match(battery({ prompt: 'is task done?', ...session('Agent') }), /BATTERY RULES/);
+  });
+
+  await t.test('quiet: a session that wrote nothing, a prompt that asks for no review, a subagent hand-back', () => {
+    assert.equal(battery({ prompt: 'wat about review?', ...session(null) }), '');
+    assert.equal(battery({ prompt: 'rename the helper', ...session('Edit') }), '');
+    assert.equal(battery({ prompt: '<agent-message from="a1">review found nothing</agent-message>', ...session('Edit') }), '');
+  });
+
+  await t.test('empty: no transcript, a missing transcript file and no session id stay quiet', () => {
+    const { session_id: id } = session('Edit');
+    assert.equal(battery({ prompt: 'review', session_id: id }), '');
+    assert.equal(battery({ prompt: 'review', session_id: id, transcript_path: path.join(home, 'missing.jsonl') }), '');
+    assert.equal(battery({ prompt: 'review', transcript_path: session('Edit').transcript_path }), '');
+  });
+
+  await t.test('one copy per session: a second ask and the dispatch-time injection both stay quiet after it', () => {
+    const payload = session('Edit');
+    assert.match(battery({ prompt: 'review', ...payload }), /BATTERY RULES/);
+    assert.equal(battery({ prompt: 'review', ...payload }), '');
+    assert.equal(run('inject-once.sh', ['review-battery.md', 'code-reviewer'], { ...payload, tool_input: { subagent_type: 'code-reviewer' } }), '');
+  });
+
+  await t.test('the bare entry never prints the battery doc', () => {
+    fs.writeFileSync(path.join(home, '.claude', 'review-routing.md'), 'ROUTED');
+    const payload = session('Edit');
+    flags.push(`/tmp/claude-review-routing-${payload.session_id}`);
+    const out = run('review-routing-once.sh', [], { prompt: 'review', ...payload });
+    assert.match(out, /ROUTED/);
+    assert.doesNotMatch(out, /BATTERY RULES/);
+  });
+});
+
+test('review-routing: the first injection stays under the hook output limit with five files owed in another repo', () => {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'routing-size-')));
+  fs.mkdirSync(path.join(home, '.claude'));
+  fs.copyFileSync(path.join(ROOT, 'review-routing.md'), path.join(home, '.claude', 'review-routing.md'));
+  const other = path.join(home, 'projects', 'client-shared', 'project-platform-client-employeeportal-frontend');
+  fs.mkdirSync(other, { recursive: true });
+  execFileSync('git', ['init', '-q'], { cwd: other });
+  const source = ['// one', '// two', '// three', 'export function load() { try { run(); } catch (e) { report(e); } }', ...Array.from({ length: 30 }, (_, i) => `export const v${i} = ${i};`)].join('\n');
+  const writes = [1, 2, 3, 4, 5].map((n) => ({ type: 'tool_use', id: `w${n}`, name: 'Write', input: { file_path: path.join(other, `src/widgets/glidepath-notice/components/glidepath-detection-${n}.ts`), content: source } }));
+  const transcript = path.join(home, 'main.jsonl');
+  fs.writeFileSync(transcript, `${JSON.stringify({ type: 'assistant', timestamp: '2099-01-01T00:00:01.000Z', message: { content: writes } })}\n`);
+  const sessionId = `harness-size-${process.pid}-${Date.now()}`;
+  const out = execFileSync('bash', [path.join(ROOT, 'hooks', 'review-routing-once.sh')], { input: JSON.stringify({ prompt: 'review', session_id: sessionId, transcript_path: transcript }), cwd: home, encoding: 'utf8', env: { ...process.env, HOME: home } });
+  assert.match(out, / required=code-reviewer,silent-failure-hunter,reuse-analyzer,comment-analyzer /);
+  assert.ok(out.length < 9800, `routing output is ${out.length} characters; over 10,000 the hook output is cut to a preview`);
+  fs.rmSync(home, { recursive: true, force: true });
+  fs.rmSync(`/tmp/claude-review-routing-${sessionId}`, { force: true });
+});

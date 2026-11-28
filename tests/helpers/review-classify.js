@@ -61,7 +61,8 @@ const dispatchOf = (subagentType, opts) => toolCall('Agent', { subagent_type: su
 const resultOf = (id, { error = false, at, content = 'out' } = {}) => ({ type: 'user', timestamp: at, message: { content: [{ type: 'tool_result', tool_use_id: id, ...(error && { is_error: true }), content }] } });
 
 // `stderr`, an array, receives the hook's stderr text; execFileSync drops it on exit 0.
-function classifyTranscript({ main, agents, unreadable = [], onDisk = {}, commit = {}, input = {}, stdin, stderr }) {
+// `runIn` starts the hook in another directory than the scratch repo, as a session rooted elsewhere would.
+function classifyTranscript({ main, agents, unreadable = [], onDisk = {}, commit = {}, input = {}, stdin, stderr, runIn }) {
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(tmpDir, 'repo-')));
   const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: repo, env });
   const write = (files) => {
@@ -84,11 +85,11 @@ function classifyTranscript({ main, agents, unreadable = [], onDisk = {}, commit
   }
   const body = stdin ?? JSON.stringify({ transcript_path: transcript, ...input });
   if (stderr) {
-    const done = spawnSync('python3', [HOOK_PATH], { input: body, cwd: repo, encoding: 'utf8', env });
+    const done = spawnSync('python3', [HOOK_PATH], { input: body, cwd: runIn ?? repo, encoding: 'utf8', env });
     stderr.push(done.stderr);
     return done.stdout;
   }
-  return execFileSync('python3', [HOOK_PATH], { input: body, cwd: repo, encoding: 'utf8', env });
+  return execFileSync('python3', [HOOK_PATH], { input: body, cwd: runIn ?? repo, encoding: 'utf8', env });
 }
 
 const written = (file, content) => (repo) => [writeOf(path.join(repo, file), content, { at: stamp(1) })];
@@ -114,7 +115,7 @@ const reviewer = (shown, { agent = 'r1', brief = 'review the change', blob = bri
 });
 
 const required = (members) => new RegExp(` required=${members.join(',')} `);
-const owedFor = (out, member) => (out.match(/ owed-files=([^\s>]*)>/)?.[1] ?? '').split(';').find((entry) => entry.startsWith(`${member}:`))?.slice(member.length + 1);
+const owedFor = (out, member) => (out.match(/ owed-files=([^\s>]*)>/)?.[1] ?? '').split(';').find((entry) => entry.split(':')[0].split(',').includes(member))?.split(':')[1];
 const four = ['silent-failure-hunter', 'type-design-analyzer', 'placement-analyzer', 'adversarial-reviewer'];
 const bigFive = required(['code-reviewer', ...four]);
 const bigSix = required(['code-reviewer', ...four, 'security-review']);

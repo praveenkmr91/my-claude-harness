@@ -1,5 +1,5 @@
 # Hook JSON on stdin (it may also carry review_base, the sha before a builder step, and review_scope=report for a REPORT, both set by done-claim-gate.sh), <review-joins> line out. done-claim-gate.sh parses verb=, lenses=, required= (matched as `code-added=<n> required=`) and owed-files= — keep those keys.
-# required= is the only clearing path: a write to a code file outside TEST_FILE_ANY is cleared for a member by a finished, non-errored main-thread run of that member started after the write and shown the file; every run up to this call counts. code-reviewer is owed at 20+ uncleared lines, silent-failure-hunter and type-design-analyzer at 20+ when their own uncleared web text holds their signal, and those two plus placement-analyzer and adversarial-reviewer when the 20+ reach 200 or a path is high-risk; security-review is owed at 20+ lines only with a high-risk path. reuse-analyzer and comment-analyzer are owed at 20+ on their own signal alone, never by size. security-review runs as a main-thread Skill call, the rest as agents. review_scope=report lists only the members the Big rule owes. owed-files= names each owed member's uncleared files.
+# required= is the only clearing path: a write to a code file outside TEST_FILE_ANY, in the session's repo or any other git repo, is cleared for a member by a finished, non-errored main-thread run of that member started after the write and shown the file; every run up to this call counts. code-reviewer is owed at 20+ uncleared lines, silent-failure-hunter and type-design-analyzer at 20+ when their own uncleared web text holds their signal, and those two plus placement-analyzer and adversarial-reviewer when the 20+ reach 200 or a path is high-risk; security-review is owed at 20+ lines only with a high-risk path. reuse-analyzer and comment-analyzer are owed at 20+ on their own signal alone, never by size. security-review runs as a main-thread Skill call, the rest as agents. review_scope=report lists only the members the Big rule owes. owed-files= names each owed member's uncleared files, as `member,member:file,file` entries joined by `;`.
 import functools
 import glob
 import json
@@ -127,7 +127,7 @@ def pr_target(prompt_lines):
 
 
 def scan_transcript(top, main):
-    top = os.path.realpath(top)
+    top = os.path.realpath(top) if top else None
     # Default macOS volumes ignore case; elsewhere two spellings differing in case are two paths.
     fold = str.lower if sys.platform == 'darwin' else str
     NEEDLE = re.compile(rb'"name":"(?:Write|Edit|MultiEdit|Agent|Task|Skill)"|"is_error":true')
@@ -250,20 +250,35 @@ def scan_transcript(top, main):
     # A run with no linked or readable transcript clears as before; a change in the wording of the
     # result's `agentId:` line would silently turn this check off.
     @functools.cache
-    def clears_file(call_id, rel):
+    def clears_file(call_id, repo, rel, spelled):
         agent_id = agent_ids.get(call_id)
         text = reviewer_text(agent_id) if agent_id else None
         # A file written inside a worktree is keyed `.claude/worktrees/<name>/src/…` once the session
         # leaves it, while its reviewer names it `src/…`; match on the path inside its own checkout.
         own = WORKTREE_PREFIX.sub('', rel)
-        return text is None or not os.path.exists(top + '/' + rel) or own.encode('utf-8', 'surrogateescape') in text
+        if text is None or not os.path.exists(repo + '/' + rel):
+            return True
+        # Sibling repos share inside paths (`src/index.ts`), so a file outside the session repo also needs its repo named, in a full path or a `git -C` / `cd` target.
+        # shortcut: a session-repo file is matched by its inside path alone, so a reviewer shown that inside path in another repo clears it too; upgrade = match whole path tokens once such a missed review is seen.
+        def shown(part):
+            return part.encode('utf-8', 'surrogateescape') in text
 
-    def cleared(ts, rel, member_points):
-        return any(ts <= point_ts and clears_file(call_id, rel) for point_ts, call_id in member_points)
+        return shown(own) and (repo == top or shown(repo) or shown(spelled))
+
+    def cleared(ts, repo, rel, spelled, member_points):
+        return any(ts <= point_ts and clears_file(call_id, repo, rel, spelled) for point_ts, call_id in member_points)
+
+    # A write outside the session's repo is owed in the repo that holds it; one outside every repo (scratch, /tmp) is never owed.
+    @functools.cache
+    def repo_holding(directory):
+        if os.path.exists(directory + '/.git'):
+            return directory
+        parent = os.path.dirname(directory)
+        return repo_holding(parent) if parent != directory else None
 
     edited = {}
     lines = {member: {} for member in OWED_MEMBERS}
-    texts = {member: [] for member in OWED_MEMBERS}
+    texts = {member: {} for member in OWED_MEMBERS}
     # The impeccable join reads every commit since the session began, so one styled edit would owe an
     # audit on every later claim; once an audit has run, only styling written after it owes another.
     audits = [ts for ts, name, inp, call_id, is_main in calls if is_main and name == 'Skill' and (inp.get('skill') or '').rsplit(':', 1)[-1] == 'impeccable' and call_id not in failed]
@@ -273,27 +288,32 @@ def scan_transcript(top, main):
         if name not in ('Write', 'Edit', 'MultiEdit') or not file_path:
             continue
         path = os.path.realpath(file_path)
-        if fold(path[:len(top) + 1]) == fold(top + '/'):
+        if top and fold(path[:len(top) + 1]) == fold(top + '/'):
             path = top + path[len(top):]
         edited[path] = None
-        if call_id in failed or not path.startswith(top + '/'):
+        in_session_repo = bool(top) and path.startswith(top + '/')
+        repo = top if in_session_repo else repo_holding(os.path.dirname(path))
+        if call_id in failed or not repo:
             continue
-        rel = path[len(top) + 1:]
+        rel = path[len(repo) + 1:]
+        # A reviewer names the repo as the write spelled it, which a symlink makes differ from the resolved path (`/tmp/x` for `/private/tmp/x`).
+        spelled = file_path[:-len(rel) - 1] if file_path.endswith('/' + rel) else repo
         new = [inp.get('content'), inp.get('new_string')] + [e.get('new_string') for e in inp.get('edits') or []]
         new = [s for s in new if isinstance(s, str)]
-        if audits and ts > audits[-1] and not TEST_FILE_ANY.search(rel) and (STYLE_FILE.search(rel) or any(STYLE_TEXT.search(s) for s in new)):
+        # The impeccable join reads the session repo's diff, so styling written elsewhere does not reopen it.
+        if in_session_repo and audits and ts > audits[-1] and not TEST_FILE_ANY.search(rel) and (STYLE_FILE.search(rel) or any(STYLE_TEXT.search(s) for s in new)):
             restyled = True
         if not CODE.search(rel):
             continue
         written = sum(len(s.splitlines()) for s in new)
         if written and not TEST_FILE_ANY.search(rel):
             for member in OWED_MEMBERS:
-                if cleared(ts, rel, runs[member]):
+                if cleared(ts, repo, rel, spelled, runs[member]):
                     continue
-                lines[member][rel] = lines[member].get(rel, 0) + written
+                lines[member][(repo, rel)] = lines[member].get((repo, rel), 0) + written
                 if WEB.search(rel):
-                    texts[member] += new
-    return str(since), '\n'.join(edited), lines, {member: '\n'.join(member_texts) for member, member_texts in texts.items()}, restyled
+                    texts[member].setdefault((repo, rel), []).extend(new)
+    return str(since), '\n'.join(edited), lines, texts, restyled
 
 
 def log_since(since, flags, pathspec):
@@ -347,9 +367,14 @@ def high_risk(files):
     return ''.join(path + ' ' for path in risky[:5])
 
 
+# Member paths are keyed (repo, path inside it); risk reads the inside path, so a repo named `auth-service` flags nothing by its name.
+def risky_paths(member_paths):
+    return high_risk([rel for _, rel in member_paths])
+
+
 def big_owed(member_paths):
     member_lines = sum(member_paths.values())
-    return member_lines >= 20 and (member_lines >= 200 or high_risk(member_paths))
+    return member_lines >= 20 and (member_lines >= 200 or risky_paths(member_paths))
 
 
 def member_owed(member, paths, text, report_scope):
@@ -358,20 +383,29 @@ def member_owed(member, paths, text, report_scope):
     if member == 'code-reviewer':
         return not report_scope
     if member == 'security-review':
-        return bool(high_risk(paths))
+        return bool(risky_paths(paths))
     signalled = not report_scope and member in signals(text)
     return signalled if member in SIGNAL_MEMBERS else big_owed(paths) or signalled
 
 
-def owed_summary(member_lines, member_texts, report_scope):
-    owed = [member for member in OWED_MEMBERS if member_owed(member, member_lines.get(member, {}), member_texts.get(member, ''), report_scope)]
-    entries = []
+def owed_summary(member_lines, member_texts, report_scope, session_repo):
+    # A member's signal is read from the text of the files it still owes, so a file dropped from its lines takes its text along.
+    def owed_text(member):
+        written = member_texts.get(member, {})
+        return '\n'.join(text for key in member_lines.get(member, {}) for text in written.get(key, []))
+
+    owed = [member for member in OWED_MEMBERS if member_owed(member, member_lines.get(member, {}), owed_text(member), report_scope)]
+    # Members that owe the same files share one entry: a full path per member would push the routing hook's output past the 10,000 characters a hook may print.
+    members_by_files = {}
     for member in owed:
-        ranked = sorted(member_lines[member].items(), key=lambda item: (-item[1], item[0]))
+        # A file in the session repo is named by its path there, any other by its full path.
+        named = [(rel if repo == session_repo else repo + '/' + rel, count) for (repo, rel), count in member_lines[member].items()]
+        ranked = sorted(named, key=lambda item: (-item[1], item[0]))
         listed = [urllib.parse.quote(path, safe='/', errors='surrogateescape') for path, _ in ranked[:5]]
         if len(ranked) > 5:
             listed.append('+%d' % (len(ranked) - 5))
-        entries.append('%s:%s' % (member, ','.join(listed)))
+        members_by_files.setdefault(','.join(listed), []).append(member)
+    entries = ['%s:%s' % (','.join(members), files) for files, members in members_by_files.items()]
     return ','.join(owed) or 'none', entries
 
 
@@ -443,6 +477,7 @@ def classify(payload):
         pr_diff = chomp(run('gh', 'pr', 'diff', *([pr] if pr else []))[0])
 
     top = None
+    session_repo = None
     ref = 'HEAD'
     base_window = False
     since = ''
@@ -472,9 +507,9 @@ def classify(payload):
                 names.append(header.group(1))
         files = chomp('\n'.join(sort_unique(names)))
     else:
-        if not run('git', 'rev-parse', '--is-inside-work-tree')[1]:
-            return no_scope
-        top = chomp(run('git', 'rev-parse', '--show-toplevel')[0])
+        if run('git', 'rev-parse', '--is-inside-work-tree')[1]:
+            top = chomp(run('git', 'rev-parse', '--show-toplevel')[0])
+        session_repo = os.path.realpath(top) if top else None
         if transcript and os.access(transcript, os.R_OK):
             try:
                 since, scanned, member_lines, member_texts, restyled = scan_transcript(top, transcript)
@@ -485,8 +520,11 @@ def classify(payload):
                 required = None
             edited = chomp(scanned)
         if required is not None:
-            required, entries = owed_summary(member_lines, member_texts, report_scope)
+            required, entries = owed_summary(member_lines, member_texts, report_scope, session_repo)
             code_added = sum(member_lines.get('code-reviewer', {}).values())
+        # A session started outside any repo has no diff to read, but its writes into a repo still owe their reviews.
+        if top is None:
+            return without_scope()
         # Steps amend into one commit, so --since cannot isolate a step, and the step window outranks session edits.
         if base and run('git', 'cat-file', '-e', base + '^{commit}')[1]:
             ref = base
@@ -591,10 +629,10 @@ def classify(payload):
     if not untracked and comment_only(diff_text):
         verb = 'review'
         lenses = ['comment-analyzer']
-        # A review_base window can hold earlier uncleared code, so only the session-scope diff clears.
+        # A review_base window can hold earlier uncleared code, so only the session-scope diff clears, and it clears the session repo's lines alone: it says nothing about a write in another repo.
         if not base_window and required is not None:
-            required = 'none'
-            entries = []
+            elsewhere = {member: {key: count for key, count in paths.items() if key[0] != session_repo} for member, paths in member_lines.items()}
+            required, entries = owed_summary(elsewhere, member_texts, report_scope, session_repo)
 
     return '<review-joins verb=%s lenses=%s react=%s high-risk=%s bulk=%s code-added=%d%s added=%d new-files=%d%s%s%s>' % (
         verb, ','.join(lenses), react, risk or 'none', bulk, code_added, ' required=%s' % required if required is not None else '', added, new_files,

@@ -121,6 +121,14 @@ test('done-claim gate: required review agents', async (t) => {
     assert.ok(fires.stderr.split('\n').includes('type-design-analyzer has not been shown: a.ts, b.ts.'), fires.stderr);
   });
 
+  await t.test('members that share one owed-files entry are each named with its files', () => {
+    const repo = scratchRepo();
+    const writes = TWO_FILES.map(([name, count]) => writeOf(repo, name, sourceLines(count), stamp(1)));
+    const fires = runWithResults(CLAIM, [...writes, checked(stamp(3))], opts(repo));
+    blocked(fires, ALL_NAMES);
+    for (const member of AGENT_MEMBERS) assert.ok(fires.stderr.split('\n').includes(`${member} has not been shown: a.ts, b.ts.`), fires.stderr);
+  });
+
   await t.test('seven unshown files: five are named, decoded, and the rest counted', () => {
     const repo = scratchRepo();
     const files = [['my file.ts', 220], ...[1, 2, 3, 4, 5, 6].map((n) => [`f${n}.ts`, 200])];

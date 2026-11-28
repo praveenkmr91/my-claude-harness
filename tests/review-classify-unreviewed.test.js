@@ -154,7 +154,7 @@ test('review-classify unreviewed source lines', async (t) => {
     assert.match(run(false), / code-added=30 /);
   });
 
-  await t.test('a Write under an unresolved spelling of the repo path counts; a path outside the repo does not', (sub) => {
+  await t.test('a Write under an unresolved spelling of the repo path counts; a path outside every repo does not', (sub) => {
     if (fs.realpathSync(tmpDir) === tmpDir) return sub.skip('tmpDir has no symlink in its path here, so the two spellings are equal');
     const spelled = (dir, file) => (repo) => [planEdit(repo), writeOf(path.join(tmpDir, dir ?? path.basename(repo), file), sourceLines(30), { at: stamp(1) })];
     assert.match(classifyTranscript({ main: spelled(null, 'impl.ts') }), / code-added=30 /);

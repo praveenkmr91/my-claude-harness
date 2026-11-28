@@ -14,7 +14,7 @@
 | **audit** — bare = all, or `bloat` \| `a11y` \| `arch` \| `perf` | /delete-audit; a11y-audit; improve-codebase-architecture; web-quality-audit / core-web-vitals | Whole repo. Bare: fork per flavor, one ranked report; arch skips grilling; then `hooks/audit-due.sh --stamp`. Security → harden |
 | **verify** — also any "done / ready to ship" claim | verification-before-completion → runtime replay of the ticket's worked example → advisor if irreversible. A done-claim (first line not `Step N`), a REPORT, a shipping commit (it deletes `docs/plans/<slug>.md`) or a commit while source is unreviewed owes the `required=` members, each run as an agent or skill that was shown the files; a typed findings, skip or hand-pass line clears nothing. Plus one `/learn` pass per build session, or `learn: skip — <reason>`. | Before agreeing anything is done; `hooks/done-claim-gate.sh` enforces |
 
-Hook joins (scope = this session's edits in the session repo, dirty tree only when none; another repo's edits are invisible: apply `review-battery.md`'s Required members to them by hand):
+Hook joins (scope = this session's edits in the session repo, dirty tree only when none; `required=` also counts its writes in any other repo):
 - React files → react-best-practices; a finding needs a named rule id; no generic "could be slow".
 - Styled diff → `/impeccable audit <files>`; hand lines never count.
 - Comment-only scope → comment-analyzer alone.
