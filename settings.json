@@ -135,11 +135,6 @@
           },
           {
             "type": "command",
-            "command": "bash $HOME/.claude/hooks/review-routing-once.sh battery",
-            "timeout": 5
-          },
-          {
-            "type": "command",
             "command": "bash $HOME/.claude/hooks/correction-learn.sh",
             "timeout": 5
           },
@@ -266,6 +261,11 @@
             "type": "command",
             "command": "jq -r '.tool_input.file_path // \"\"' | { read -r f; case \"$f\" in */node_modules/*) echo 'BLOCKED: never hand-edit files under node_modules — changes vanish on the next install. Use patch-package, pinned to the resolved version in package-lock.json.' >&2; exit 2;; esac; }",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "bash $HOME/.claude/hooks/inject-once.sh review-battery.md '[.](jsx?|tsx?|mjs|cjs|vue|svelte|css|scss|html|swift|kt|dart|sh|py)$' '[.](jsx?|tsx?|mjs|cjs|vue|svelte|css|scss|html|swift|kt|dart|sh|py)$'",
+            "timeout": 5
           }
         ]
       },
@@ -299,7 +299,7 @@
           },
           {
             "type": "command",
-            "command": "bash $HOME/.claude/hooks/inject-once.sh review-battery.md '(^|:)(code-reviewer|adversarial-reviewer|silent-failure-hunter|(comment|modern-ts|placement|pr-test|reuse|type-design)-analyzer)$'",
+            "command": "bash $HOME/.claude/hooks/inject-once.sh review-battery.md '(^|:)(implementer|code-reviewer|adversarial-reviewer|silent-failure-hunter|(comment|modern-ts|placement|pr-test|reuse|type-design)-analyzer)$'",
             "timeout": 5
           },
           {

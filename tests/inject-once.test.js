@@ -48,7 +48,8 @@ test('inject-once hook', async (t) => {
   const entries = injectOnceEntries();
   const externalIo = entries.filter((e) => e.doc === 'external-io.md' && e.pattern);
   const committing = entries.filter((e) => e.doc === 'committing.md' && e.pattern);
-  const battery = entries.filter((e) => e.doc === 'review-battery.md' && e.pattern);
+  const battery = entries.filter((e) => e.doc === 'review-battery.md' && /code-reviewer/.test(e.pattern));
+  const batteryOnWrite = entries.filter((e) => e.doc === 'review-battery.md' && !/code-reviewer/.test(e.pattern));
 
   await t.test('first call injects the named doc', () => {
     const out = context(run('subagent-tiers.md', call(newSession())));
@@ -86,19 +87,41 @@ test('inject-once hook', async (t) => {
 
   const dispatch = (sessionId, subagentType) => ({ session_id: sessionId, tool_name: 'Agent', tool_input: { subagent_type: subagentType, prompt: 'review' } });
 
-  await t.test('a review-agent dispatch injects review-battery.md, with or without a plugin prefix', () => {
+  await t.test('a review-agent or implementer dispatch injects review-battery.md, with or without a plugin prefix', () => {
     assert.equal(battery.length, 1);
-    for (const member of ['code-reviewer', 'x:silent-failure-hunter']) {
+    for (const member of ['code-reviewer', 'x:silent-failure-hunter', 'implementer']) {
       assert.match(context(run('review-battery.md', dispatch(newSession(), member), battery[0].pattern)), /review-battery\.md — injected once/, member);
     }
   });
 
   await t.test('a dispatch of another agent stays quiet without spending the flag', () => {
-    for (const other of ['implementer', 'impeccable:impeccable-finish-reviewer', undefined]) {
+    for (const other of ['checker', 'impeccable:impeccable-finish-reviewer', undefined]) {
       const sid = newSession();
       assert.equal(run('review-battery.md', dispatch(sid, other), battery[0].pattern), '', String(other));
       assert.match(context(run('review-battery.md', dispatch(sid, 'reuse-analyzer'), battery[0].pattern)), /review-battery\.md — injected once/);
     }
+  });
+
+  const write = (sessionId, file, agentId) => ({ session_id: sessionId, ...(agentId && { agent_id: agentId }), tool_name: 'Write', tool_input: file ? { file_path: file } : {} });
+  const onWrite = (payload) => run('review-battery.md', payload, batteryOnWrite[0].pattern, batteryOnWrite[0].subagentExempt);
+
+  await t.test("the main thread's first write to a code file injects review-battery.md, once, and a later reviewer dispatch adds no copy", () => {
+    assert.equal(batteryOnWrite.length, 1);
+    for (const file of ['/repo/src/app.tsx', '/Users/me/.claude/hooks/review-classify.py']) {
+      assert.match(context(onWrite(write(newSession(), file))), /review-battery\.md — injected once/, file);
+    }
+    const sid = newSession();
+    onWrite(write(sid, '/repo/src/app.tsx'));
+    assert.equal(onWrite(write(sid, '/repo/src/other.ts')), '');
+    assert.equal(run('review-battery.md', dispatch(sid, 'code-reviewer'), battery[0].pattern), '');
+  });
+
+  await t.test('quiet: a doc write, a subagent writing the same code file and a write with no path, none spending the main flag', () => {
+    const sid = newSession();
+    assert.equal(onWrite(write(sid, '/repo/docs/plan.md')), '');
+    assert.equal(onWrite(write(sid, '/repo/src/app.tsx', 'agent-a')), '');
+    assert.equal(onWrite(write(sid)), '');
+    assert.match(context(onWrite(write(sid, '/repo/src/app.tsx'))), /review-battery\.md — injected once/);
   });
 
   await t.test('settings carries a pattern on both gh/curl entries and the git entry', () => {
