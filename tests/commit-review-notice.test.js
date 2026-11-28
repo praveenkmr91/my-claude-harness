@@ -31,7 +31,7 @@ test('commit-review-notice', async (t) => {
   await t.test('a commit while code-reviewer is owed names it, without a decision', () => {
     for (const command of ['git commit -q -m "x"', `cd ${repo} && git -C ${repo} commit -m x`, 'git -C $HOME/.claude commit -m x', `git -C "${repo}" commit -m x`]) {
       const out = JSON.parse(commit(command)).hookSpecificOutput;
-      assert.match(out.additionalContext, /before the reply that reports this work/, command);
+      assert.match(out.additionalContext, /before the reply that reports this work.*each at `effort: high`/, command);
       assert.match(out.additionalContext, / code-added=30 required=code-reviewer /, command);
       assert.equal(out.permissionDecision, undefined, command);
     }
