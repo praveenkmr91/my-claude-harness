@@ -14,7 +14,7 @@
 | **audit** — bare = all, or `bloat` \| `a11y` \| `arch` \| `perf` | /delete-audit; a11y-audit; improve-codebase-architecture; web-quality-audit / core-web-vitals | Whole repo. Bare: fork per flavor, one ranked report; arch skips grilling; then `hooks/audit-due.sh --stamp`. Security → harden |
 | **verify** — also any "done / ready to ship" claim | verification-before-completion → runtime replay of the ticket's worked example → advisor if irreversible. A done-claim (first line not `Step N`), a REPORT, a shipping commit (it deletes `docs/plans/<slug>.md`) or a commit while source is unreviewed owes the `required=` members, each run as an agent or skill that was shown the files; a typed findings, skip or hand-pass line clears nothing. Plus one `/learn` pass per build session, or `learn: skip — <reason>`. | Before agreeing anything is done; `hooks/done-claim-gate.sh` enforces |
 
-Hook joins (scope = files this session edited; dirty tree only when none):
+Hook joins (scope = this session's edits in the session repo, dirty tree only when none; another repo's edits are invisible: apply `review-battery.md`'s Required members to them by hand):
 - React files → react-best-practices; a finding needs a named rule id; no generic "could be slow".
 - Styled diff → `/impeccable audit <files>`; hand lines never count.
 - Comment-only scope → comment-analyzer alone.
@@ -22,13 +22,13 @@ Hook joins (scope = files this session edited; dirty tree only when none):
 - Bulk (≥200 added lines or ≥3 new files) → /delete-list (report, never auto-apply).
 - Added web code → one lens per signal (fallbacks, new types, comments, legacy idioms, untested source); a new function or three comment lines owes its lens (reuse-analyzer, comment-analyzer); patterns in `hooks/review-classify.py`.
 - a11y-audit never auto-joins.
-- Per joined lens outside `required=`: hand pass first, reading its definition (`~/.claude/agents/`); agent only on a lead. One line per lens, `<lens>: N findings` or `<lens>: skip — <reason>`, for the reader; no hook counts it. Write a skip reason only after reading the diff, an implementer's included (sweeps: `subagent-tiers.md` residue census).
-- PR ask ("check PR", "review PR 12", a PR URL; joins show `pr=`) → the `code-review` skill on that PR, lenses scored from its diff. `--comment` only on explicit ask; the battery (`~/.claude/review-battery.md`) only on full / deep.
+- Per joined lens outside `required=`: hand pass first, reading its definition (`~/.claude/agents/`); agent only on a lead. One line per lens, `<lens>: N findings` or `<lens>: skip — <reason>`. Write a skip reason only after reading the diff, an implementer's included (sweeps: `subagent-tiers.md` residue census).
+- PR ask ("check PR", "review PR 12", a PR URL; joins show `pr=`) → the `code-review` skill on that PR, lenses scored from its diff. `--comment` only on explicit ask.
 - Auto: the Stop gate blocks a done-claim, a REPORT, the shipping commit and, once, a commit while source is unreviewed, while `required=` is non-empty, whatever the turn wrote; a commit ask alone owes no review.
 
 Explicit ask only: grilling (stress-test a plan), systematic-debugging (bug survived two hypotheses).
 
-Done bar scales; never cite a bigger tier's bar on smaller work. Trivial → lint + tsc. Small → + affected specs. Each plan step → + affected specs + lens hand pass. Big (bulk or HIGH-risk) → two review rounds over fresh diffs + the `required=` members over the full range (unasked); `/delete-list` runs on `trim`, never /simplify at the done bar. Tier and lenses read the full range before the shipping commit, never one step's slice or the commit's own diff; on Big work that is the checkpoint members, rerun after any later round. Any tier but a plan step also owes the `required=` members at its done-claim; `review-battery.md` holds the rule. The repo's full gate exiting non-zero blocks a ship claim even on a foreign or untracked file; members run one by one are not a pass; it runs in the push's checkout after a frozen install.
+Done bar scales; never cite a bigger tier's bar on smaller work. Trivial → lint + tsc. Small → + affected specs. Each plan step → + affected specs + lens hand pass. Big (bulk or HIGH-risk) → two review rounds over fresh diffs + the `required=` members over the full range (unasked); `/delete-list` runs on `trim`, never /simplify at the done bar. Tier and lenses read the full range before the shipping commit, never one step's slice or the commit's own diff; on Big work that is the checkpoint members, rerun after any later round. Any tier but a plan step also owes the `required=` members at its done-claim (`review-battery.md`). The repo's full gate exiting non-zero blocks a ship claim even on a foreign or untracked file; members run one by one are not a pass; it runs in the push's checkout after a frozen install.
 
 Findings:
 - Score 0-100 before reporting. Pre-existing / linter-catchable / stylistic-not-in-CLAUDE.md / nitpick → 0-50; real defect with a concrete failure scenario → 75-100.
