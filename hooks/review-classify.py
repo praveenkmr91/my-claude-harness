@@ -308,7 +308,7 @@ def scan_transcript(top, main):
         written = sum(len(s.splitlines()) for s in new)
         if written and not TEST_FILE_ANY.search(rel):
             for member in OWED_MEMBERS:
-                if cleared(ts, repo, rel, spelled, runs[member]) or (member == 'modern-ts-analyzer' and not WEB_FILE.search(rel)):
+                if (member == 'modern-ts-analyzer' and not WEB_FILE.search(rel)) or cleared(ts, repo, rel, spelled, runs[member]):
                     continue
                 lines[member][(repo, rel)] = lines[member].get((repo, rel), 0) + written
                 if WEB_FILE.search(rel):

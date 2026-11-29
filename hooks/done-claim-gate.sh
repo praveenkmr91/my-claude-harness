@@ -61,6 +61,7 @@ reset(); report_ids=set(); commit_ids=set(); last_sha=None; base=None
 # Transcript-wide, never reset(): plan edits and their reviews span turns, and session_work must outlive the window so a later claim still owes the session's reviews.
 ev=0; plan_edits={}; plan_reviews=[]; errored_ids=set(); advisor_at=[]; learned=False; model=''; session_work=False
 # A typed `harden` owes both members over the code written since they last ran, whatever the risk rating or the reply's `Pass:` line.
+HARDEN=['adversarial-reviewer','security-review']
 harden_asked=False; hardened=set(); code_written=False
 code=re.compile(r'\.(jsx?|tsx?|mjs|cjs|vue|svelte|css|scss|html|swift|kt|dart|sh|py)\b')
 commit_cmd=re.compile(r'\bgit(?:\s+(?:-[Cc]\s+\S+|--?\w[\w-]*(?:=\S+)?))*\s+commit\b')
@@ -113,9 +114,10 @@ for line in transcript:
             if lens_ran(b)=='learn': learned=True
             if b.get('type')!='tool_use': continue
             tool_in=b.get('input',{})
-            if b.get('name') in ('Write','Edit','MultiEdit') and code.search(tool_in.get('file_path') or ''): code_written=True; hardened.clear()
-            if b.get('name') in ('Agent','Task','Skill') and lens_ran(b) in ('adversarial-reviewer','security-review'): hardened.add((lens_ran(b),b.get('id')))
-            if b.get('name') in ('Agent','Task') or (b.get('name') in ('Write','Edit','MultiEdit') and code.search(tool_in.get('file_path') or '')): session_work=True
+            wrote_code=b.get('name') in ('Write','Edit','MultiEdit') and code.search(tool_in.get('file_path') or '')
+            if wrote_code: code_written=True; hardened.clear()
+            if b.get('name') in ('Agent','Task','Skill') and lens_ran(b) in HARDEN: hardened.add((lens_ran(b),b.get('id')))
+            if b.get('name') in ('Agent','Task') or wrote_code: session_work=True
             if b.get('name') in ('Write','Edit'):
                 edited=b.get('input',{}).get('file_path','')
                 if re.search(r'/plans/[^/]+\.md$',edited) and not edited.endswith('.research.md'): plan_edits[edited]=ev
@@ -184,10 +186,10 @@ problems=[]
 # Mirrors the verb table in review-routing.md and review-battery.md — a member renamed there must be renamed here. The verb comes from the reply's `Pass:` line, never the prompt, because a prompt that only discusses a verb is not an ask for it.
 NAMED_VERBS={
     'battery':['code-reviewer','silent-failure-hunter','type-design-analyzer','reuse-analyzer','placement-analyzer','comment-analyzer','modern-ts-analyzer'],
-    'harden':['adversarial-reviewer','security-review'],
+    'harden':HARDEN,
     'trim':['delete-list','simplify','comment-analyzer','modern-ts-analyzer','shortcut-debt'],
 }
-unhardened=[m for m in NAMED_VERBS['harden'] if m not in {l for l,i in hardened if call_ok(i)}]
+unhardened=[m for m in HARDEN if m not in {l for l,i in hardened if call_ok(i)}]
 if harden_asked and code_written and not report and unhardened:
     problems.append(f"HARDEN ASKED, NOT RUN: the prompt names harden, and {', '.join(unhardened)} has not run since this session last wrote code. A typed harden runs `adversarial-reviewer` as an agent and `security-review` as a `Skill` call whatever the risk rating; a skip or not-run line does not count.")
 for verb,members in NAMED_VERBS.items():
