@@ -50,8 +50,8 @@ def agent_edits(p):
     except OSError: pass
     return files
 def handback(origin):
-    global built,built_blind,hb_at,code_written
-    built=True; hb_at=len(cmds); code_written=True; hardened.clear()
+    global built,built_blind,hb_at
+    built=True; hb_at=len(cmds); code_writes.append((ev,None))
     files=agent_edits(agent_out.get(origin.get('from'),''))
     if files: edits.extend(files)
     else: built_blind=True
@@ -62,7 +62,7 @@ reset(); report_ids=set(); commit_ids=set(); last_sha=None; base=None
 ev=0; plan_edits={}; plan_reviews=[]; errored_ids=set(); advisor_at=[]; learned=False; model=''; session_work=False
 # A typed `harden` owes both members over the code written since they last ran, whatever the risk rating or the reply's `Pass:` line.
 HARDEN=['adversarial-reviewer','security-review']
-harden_asked=False; hardened=set(); code_written=False
+harden_asked=False; harden_runs=[]; code_writes=[]
 code=re.compile(r'\.(jsx?|tsx?|mjs|cjs|vue|svelte|css|scss|html|swift|kt|dart|sh|py)\b')
 commit_cmd=re.compile(r'\bgit(?:\s+(?:-[Cc]\s+\S+|--?\w[\w-]*(?:=\S+)?))*\s+commit\b')
 # The shipping commit deletes the repo plan file (plan-mode.md "The plan is the file"). `ship` reads that from the commits' own diffs; `plan_rm` is the fallback for a commit whose sha was not printed (`git commit -q`, piped output); a printed sha is read even when the command then errored.
@@ -99,6 +99,9 @@ for line in transcript:
         if not isinstance(c,str) and any(isinstance(b,dict) and b.get('type')=='tool_result' and b.get('is_error') and 'about to write source' in str(b.get('content','')) for b in c or []): nudged=True
     elif t=='attachment':
         origin=r.get('attachment',{}).get('origin',{})
+        # A prompt typed while a turn runs is stored as this attachment, never as a user record.
+        queued=result_text(r['attachment'].get('prompt')) if r.get('attachment',{}).get('type')=='queued_command' and r['attachment'].get('commandMode')=='prompt' else ''
+        if queued.strip() and not queued.lstrip().startswith('<') and re.search(r'\bharden\b',queued,re.I): harden_asked=True
         if stop_msg.search(result_text(r.get('attachment',{}).get('prompt'))): stopped=True
         if origin.get('handback') and origin.get('name')=='implementer': handback(origin)
     elif t=='assistant':
@@ -115,8 +118,8 @@ for line in transcript:
             if b.get('type')!='tool_use': continue
             tool_in=b.get('input',{})
             wrote_code=b.get('name') in ('Write','Edit','MultiEdit') and code.search(tool_in.get('file_path') or '')
-            if wrote_code: code_written=True; hardened.clear()
-            if b.get('name') in ('Agent','Task','Skill') and lens_ran(b) in HARDEN: hardened.add((lens_ran(b),b.get('id')))
+            if wrote_code: code_writes.append((ev,b.get('id')))
+            if b.get('name') in ('Agent','Task','Skill') and lens_ran(b) in HARDEN: harden_runs.append((ev,lens_ran(b),b.get('id')))
             if b.get('name') in ('Agent','Task') or wrote_code: session_work=True
             if b.get('name') in ('Write','Edit'):
                 edited=b.get('input',{}).get('file_path','')
@@ -189,8 +192,10 @@ NAMED_VERBS={
     'harden':HARDEN,
     'trim':['delete-list','simplify','comment-analyzer','modern-ts-analyzer','shortcut-debt'],
 }
-unhardened=[m for m in HARDEN if m not in {l for l,i in hardened if call_ok(i)}]
-if harden_asked and code_written and not report and unhardened:
+# Read after the loop, off the transcript-wide errored_ids: a blocked or failed write is no code written, and an errored run is no run, in whichever turn it sat.
+last_write=max((at for at,i in code_writes if i not in errored_ids),default=None)
+unhardened=[] if last_write is None else [m for m in HARDEN if not any(l==m and at>last_write and i not in errored_ids for at,l,i in harden_runs)]
+if harden_asked and not report and unhardened:
     problems.append(f"HARDEN ASKED, NOT RUN: the prompt names harden, and {', '.join(unhardened)} has not run since this session last wrote code. A typed harden runs `adversarial-reviewer` as an agent and `security-review` as a `Skill` call whatever the risk rating; a skip or not-run line does not count.")
 for verb,members in NAMED_VERBS.items():
     if not re.search(label_open+r'Pass'+label_close+verb+r'\b','\n'.join(texts),re.M|re.I): continue

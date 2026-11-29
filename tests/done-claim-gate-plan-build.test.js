@@ -52,6 +52,17 @@ test('done-claim gate: plan build', async (t) => {
     assert.doesNotMatch(asked({ reviews: [agent, skill] }), /HARDEN ASKED/);
     assert.doesNotMatch(asked({ editedFile: null }), /HARDEN ASKED/);
     assert.doesNotMatch(runFull(reply, { prompt: 'wat about trim?' }).stderr, /HARDEN ASKED/);
+
+    const queued = { type: 'attachment', attachment: { type: 'queued_command', commandMode: 'prompt', prompt: 'trim harden' } };
+    assert.match(runFull(reply, { handback: queued }).stderr, /HARDEN ASKED/, 'a prompt typed mid-turn');
+    assert.doesNotMatch(runFull(reply, { handback: { ...queued, attachment: { ...queued.attachment, prompt: 'trim' } } }).stderr, /HARDEN ASKED/);
+
+    const results = (...blocks) => ({ record: { type: 'user', message: { content: blocks } } });
+    const failed = (id) => ({ type: 'tool_result', tool_use_id: id, is_error: true, content: 'failed' });
+    const ok = (id) => ({ type: 'tool_result', tool_use_id: id, content: 'ok' });
+    const erroredRun = runWithResults(reply, [{ blocks: [agent, skill] }, results(ok('adv'), failed('sec')), { prompt: 'harden it' }]).stderr;
+    assert.match(erroredRun, /the prompt names harden, and security-review has not run/, 'a run that errored in an earlier turn');
+    assert.doesNotMatch(runWithResults(reply, [results(failed('edit')), { prompt: 'harden the plan' }]).stderr, /HARDEN ASKED/, 'a blocked write is no code written');
   });
 
   await t.test('talking about a verb is not announcing it: the prompt is never read, and `Pass:` must start a line', () => {
