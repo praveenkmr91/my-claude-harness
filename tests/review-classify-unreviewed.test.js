@@ -360,6 +360,11 @@ test('review-classify unreviewed source lines', async (t) => {
     assert.doesNotMatch(out, /modern-ts-analyzer/);
   });
 
+  await t.test('trim twin: 25 .sh lines beside 2 .ts lines keep modern-ts-analyzer under its floor, which counts web lines alone', () => {
+    const out = classifyTranscript({ main: (repo) => [...written('run.sh', sourceLines(25))(repo), ...written('impl.ts', sourceLines(2))(repo)] });
+    assert.match(out, required(['code-reviewer', 'delete-list', 'simplify']));
+  });
+
   await t.test('trim twin: 30 .ts lines under review_scope=report list none of the four', () => {
     assert.match(classifyTranscript({ main: written('impl.ts', sourceLines(30)), input: { review_scope: 'report' } }), / required=none /);
   });

@@ -1,5 +1,5 @@
 # Hook JSON on stdin (it may also carry review_base, the sha before a builder step, and review_scope=report for a REPORT, both set by done-claim-gate.sh), <review-joins> line out. done-claim-gate.sh parses verb=, lenses=, required= (matched as `code-added=<n> required=`) and owed-files= — keep those keys.
-# required= is the only clearing path: a write to a code file outside TEST_FILE_ANY, in the session's repo or any other git repo, is cleared for a member by a finished, non-errored main-thread run of that member started after the write and shown the file; every run up to this call counts. code-reviewer is owed at 20+ uncleared lines, silent-failure-hunter and type-design-analyzer at 20+ when their own uncleared web text holds their signal, and those two plus placement-analyzer and adversarial-reviewer when the 20+ reach 200 or a path is high-risk; security-review is owed at 20+ lines only with a high-risk path. reuse-analyzer and comment-analyzer are owed at 20+ on their own signal alone, never by size. The trim members are owed at 20+ lines too: delete-list and simplify always, modern-ts-analyzer when a web file is among them, shortcut-debt when the uncleared web text holds a `shortcut:` marker. security-review, delete-list, simplify and shortcut-debt run as main-thread Skill calls, the rest as agents. review_scope=report lists only the members the Big rule owes. owed-files= names each owed member's uncleared files, as `member,member:file,file` entries joined by `;`.
+# required= is the only clearing path: a write to a code file outside TEST_FILE_ANY, in the session's repo or any other git repo, is cleared for a member by a finished, non-errored main-thread run of that member started after the write and shown the file; every run up to this call counts. code-reviewer is owed at 20+ uncleared lines, silent-failure-hunter and type-design-analyzer at 20+ when their own uncleared web text holds their signal, and those two plus placement-analyzer and adversarial-reviewer when the 20+ reach 200 or a path is high-risk; security-review is owed at 20+ lines only with a high-risk path. reuse-analyzer and comment-analyzer are owed at 20+ on their own signal alone, never by size. The trim members are owed at 20+ lines too: delete-list and simplify always, modern-ts-analyzer at 20+ web lines, shortcut-debt when the uncleared web text holds a `shortcut:` marker. security-review, delete-list, simplify and shortcut-debt run as main-thread Skill calls, the rest as agents. review_scope=report lists only the members the Big rule owes. owed-files= names each owed member's uncleared files, as `member,member:file,file` entries joined by `;`.
 import functools
 import glob
 import json
@@ -308,7 +308,7 @@ def scan_transcript(top, main):
         written = sum(len(s.splitlines()) for s in new)
         if written and not TEST_FILE_ANY.search(rel):
             for member in OWED_MEMBERS:
-                if cleared(ts, repo, rel, spelled, runs[member]):
+                if cleared(ts, repo, rel, spelled, runs[member]) or (member == 'modern-ts-analyzer' and not WEB_FILE.search(rel)):
                     continue
                 lines[member][(repo, rel)] = lines[member].get((repo, rel), 0) + written
                 if WEB_FILE.search(rel):
@@ -380,10 +380,8 @@ def big_owed(member_paths):
 def member_owed(member, paths, text, report_scope):
     if sum(paths.values()) < 20:
         return False
-    if member in ('code-reviewer', 'delete-list', 'simplify'):
+    if member in ('code-reviewer', 'delete-list', 'simplify', 'modern-ts-analyzer'):
         return not report_scope
-    if member == 'modern-ts-analyzer':
-        return not report_scope and any(WEB_FILE.search(rel) for _, rel in paths)
     if member == 'shortcut-debt':
         return not report_scope and 'shortcut:' in text
     if member == 'security-review':
