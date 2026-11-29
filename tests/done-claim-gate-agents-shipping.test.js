@@ -8,7 +8,7 @@ const { spawnSync } = require('node:child_process');
 const { tmpDir, LEARN_SKIP, RAW_OUTPUT, env, runWithResults } = require('./helpers/done-claim-gate');
 const {
   stamp, sourceLines, withCatch, CLAIM, ASK, scratchRepo, writeOf, dispatchOf, resultOf, checked, committed, shipped,
-  opts, blocked, quiet, ALL_NAMES, allRuns,
+  opts, blocked, quiet, ALL_NAMES, withTrim, trimRuns, allRuns,
 } = require('./helpers/done-claim-gate-agents');
 
 test('done-claim gate: review agents on shipping commits, classifier failures and small turns', async (t) => {
@@ -77,10 +77,10 @@ test('done-claim gate: review agents on shipping commits, classifier failures an
   await t.test('a dispatch with an errored result, or no result yet, leaves its member in the block', () => {
     const repo = scratchRepo();
     const runs = [writeOf(repo, 'impl.ts', sourceLines(30), stamp(1)), dispatchOf('code-reviewer', stamp(2), 'review', false), resultOf('review', true, stamp(2)), checked(stamp(3))];
-    blocked(runWithResults(CLAIM, runs, opts(repo)), 'code-reviewer');
-    blocked(runWithResults(CLAIM, [runs[0], runs[1], runs[3]], opts(repo)), 'code-reviewer');
+    blocked(runWithResults(CLAIM, runs, opts(repo)), withTrim('code-reviewer'));
+    blocked(runWithResults(CLAIM, [runs[0], runs[1], runs[3]], opts(repo)), withTrim('code-reviewer'));
     runs[2] = resultOf('review', false, stamp(2));
-    quiet(runWithResults(CLAIM, runs, opts(repo)));
+    quiet(runWithResults(CLAIM, [...runs, ...trimRuns(stamp(2))], opts(repo)));
   });
 
   for (const [outcome, stub, warning] of [
@@ -128,22 +128,22 @@ test('done-claim gate: review agents on shipping commits, classifier failures an
   await t.test('a signalled member is named alone once code-reviewer was dispatched', () => {
     const repo = scratchRepo();
     const runs = [writeOf(repo, 'impl.ts', sourceLines(30, withCatch), stamp(1)), checked(stamp(3))];
-    blocked(runWithResults(CLAIM, runs, opts(repo)), 'code-reviewer, silent-failure-hunter');
-    blocked(runWithResults(CLAIM, [runs[0], dispatchOf('code-reviewer', stamp(2)), runs[1]], opts(repo)), 'silent-failure-hunter');
+    blocked(runWithResults(CLAIM, runs, opts(repo)), withTrim('code-reviewer, silent-failure-hunter'));
+    blocked(runWithResults(CLAIM, [runs[0], dispatchOf('code-reviewer', stamp(2)), runs[1]], opts(repo)), withTrim('silent-failure-hunter'));
   });
 
   await t.test('a code-reviewer pass from an earlier turn keeps a later small edit quiet', () => {
     const repo = scratchRepo();
     const turns = (...earlier) => [writeOf(repo, 'impl.ts', sourceLines(30), stamp(1)), ...earlier, { prompt: 'next', timestamp: stamp(3) }, writeOf(repo, 'fix.ts', sourceLines(3), stamp(4)), checked(stamp(5))];
-    quiet(runWithResults(CLAIM, turns(dispatchOf('code-reviewer', stamp(2))), opts(repo)));
-    blocked(runWithResults(CLAIM, turns(), opts(repo)), 'code-reviewer');
+    quiet(runWithResults(CLAIM, turns(dispatchOf('code-reviewer', stamp(2)), ...trimRuns(stamp(2))), opts(repo)));
+    blocked(runWithResults(CLAIM, turns(), opts(repo)), withTrim('code-reviewer'));
   });
 
   await t.test('a turn with no edit that commits over 30 unreviewed lines is blocked for code-reviewer; its commit ask owes no review, and "passes", outside a no-code turn\'s claim words, is no claim', () => {
     const repo = scratchRepo();
     const turns = (...tail) => [writeOf(repo, 'impl.ts', sourceLines(30), stamp(1)), { prompt: 'next', timestamp: stamp(3) }, ...tail];
     quiet(runWithResults(ASK, turns(), opts(repo)));
-    blocked(runWithResults('Committed as abc1234.', turns(committed(stamp(4))), opts(repo)), 'code-reviewer');
+    blocked(runWithResults('Committed as abc1234.', turns(committed(stamp(4))), opts(repo)), withTrim('code-reviewer'));
     quiet(runWithResults('The test passes because the cutoff sorts first.', turns(), opts(repo)));
   });
 
@@ -151,8 +151,8 @@ test('done-claim gate: review agents on shipping commits, classifier failures an
     const repo = scratchRepo();
     const thirty = writeOf(repo, 'impl.ts', sourceLines(30), stamp(1));
     quiet(runWithResults(ASK, [thirty, checked(stamp(3))], opts(repo)));
-    blocked(runWithResults('Committed as abc1234.', [thirty, checked(stamp(3)), committed(stamp(4))], opts(repo)), 'code-reviewer');
-    blocked(runWithResults(CLAIM, [thirty, checked(stamp(3)), committed(stamp(4))], opts(repo)), 'code-reviewer');
+    blocked(runWithResults('Committed as abc1234.', [thirty, checked(stamp(3)), committed(stamp(4))], opts(repo)), withTrim('code-reviewer'));
+    blocked(runWithResults(CLAIM, [thirty, checked(stamp(3)), committed(stamp(4))], opts(repo)), withTrim('code-reviewer'));
   });
 
   await t.test('a 3-line Write and a claim owe nothing', () => {
@@ -164,6 +164,6 @@ test('done-claim gate: review agents on shipping commits, classifier failures an
     const repo = scratchRepo();
     const afterOpener = (opener) => runWithResults(CLAIM, [writeOf(repo, 'impl.ts', sourceLines(30), stamp(1)), opener], opts(repo));
     quiet(afterOpener({ sent: `[REPORT demo step 1] Step 1 built.\n${RAW_OUTPUT}`, output: 'Message sent to planner-1', timestamp: stamp(2) }));
-    blocked(afterOpener({ prompt: 'next', timestamp: stamp(2) }), 'code-reviewer');
+    blocked(afterOpener({ prompt: 'next', timestamp: stamp(2) }), withTrim('code-reviewer'));
   });
 });

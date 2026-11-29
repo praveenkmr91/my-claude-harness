@@ -29,16 +29,16 @@ test('commit-review-notice', async (t) => {
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
 
   await t.test('a commit while code-reviewer is owed names it, without a decision', () => {
-    for (const command of ['git commit -q -m "x"', `cd ${repo} && git -C ${repo} commit -m x`, 'git -C $HOME/.claude commit -m x', `git -C "${repo}" commit -m x`]) {
+    for (const command of ['git commit -q -m "x"', `cd ${repo} && git -C ${repo} commit -m x`, 'git -C $HOME/.claude commit -m x', `git -C "${repo}" commit -m x`, 'git --git-dir .git commit -m x', 'git commit-tree abc']) {
       const out = JSON.parse(commit(command)).hookSpecificOutput;
-      assert.match(out.additionalContext, /before the reply that reports this work.*each at `effort: high`/, command);
-      assert.match(out.additionalContext, / code-added=30 required=code-reviewer /, command);
+      assert.match(out.additionalContext, /before the reply that reports this work.*each agent at `effort: high`/, command);
+      assert.match(out.additionalContext, / code-added=30 required=code-reviewer,delete-list,simplify,modern-ts-analyzer /, command);
       assert.equal(out.permissionDecision, undefined, command);
     }
   });
 
   await t.test('quiet: a git command that is no commit, a subagent commit and a commit with nothing owed', () => {
-    for (const command of ['git log --grep commit', 'git commit-tree abc', 'git status']) {
+    for (const command of ['git log --grep commit', 'git status']) {
       assert.equal(commit(command), '', command);
     }
     assert.equal(commit('git commit -m x', owing, 'a1'), '');

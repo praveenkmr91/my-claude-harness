@@ -39,11 +39,17 @@ const quiet = (res) => {
 
 const AGENT_MEMBERS = ['code-reviewer', 'silent-failure-hunter', 'type-design-analyzer', 'placement-analyzer', 'adversarial-reviewer'];
 const BIG_MEMBERS = AGENT_MEMBERS.slice(1);
-const ALL_NAMES = AGENT_MEMBERS.join(', ');
-const BIG_NAMES = BIG_MEMBERS.join(', ');
-const allRuns = (timestamp, without) => AGENT_MEMBERS.filter((member) => member !== without).map((member) => dispatchOf(member, timestamp));
-const bigDispatches = (timestamp, without) => BIG_MEMBERS.filter((member) => member !== without).map((member) => dispatchOf(member, timestamp));
-const SIX_NAMES = `${ALL_NAMES}, security-review`;
+// A web file of 20+ lines also owes the trim members: two as Skill calls, modern-ts-analyzer as an agent.
+const TRIM_MEMBERS = ['delete-list', 'simplify', 'modern-ts-analyzer'];
+const TRIM_NAMES = TRIM_MEMBERS.join(', ');
+const withTrim = (names) => `${names}, ${TRIM_NAMES}`;
+const trimRuns = (timestamp, without) => TRIM_MEMBERS.filter((member) => member !== without).map((member) => (member === 'modern-ts-analyzer' ? dispatchOf(member, timestamp) : skillOf(member, timestamp)));
+const ALL_NAMES = withTrim(AGENT_MEMBERS.join(', '));
+const REPORT_NAMES = BIG_MEMBERS.join(', ');
+const BIG_NAMES = withTrim(REPORT_NAMES);
+const allRuns = (timestamp, without) => [...AGENT_MEMBERS.filter((member) => member !== without).map((member) => dispatchOf(member, timestamp)), ...trimRuns(timestamp, without)];
+const bigDispatches = (timestamp, without) => [...BIG_MEMBERS.filter((member) => member !== without).map((member) => dispatchOf(member, timestamp)), ...trimRuns(timestamp, without)];
+const SIX_NAMES = withTrim(`${AGENT_MEMBERS.join(', ')}, security-review`);
 const landed = (timestamp) => ({ ...committed(timestamp), output: '[master abc1234] x' });
 
 module.exports = {
@@ -71,6 +77,9 @@ module.exports = {
   ALL_NAMES,
   BIG_NAMES,
   SIX_NAMES,
+  REPORT_NAMES,
+  withTrim,
+  trimRuns,
   allRuns,
   bigDispatches,
 };

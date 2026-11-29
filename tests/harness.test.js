@@ -217,7 +217,8 @@ test.describe('rule and hook agree', () => {
     ['hooks/review-classify.py', /^BIG_MEMBERS = \('silent-failure-hunter', 'type-design-analyzer', 'placement-analyzer', 'adversarial-reviewer', 'security-review'\)$/m, 'review-battery.md', /\*\*Big\.\*\* .*silent-failure-hunter and type-design-analyzer unsignalled, plus placement-analyzer and adversarial-reviewer; security-review joins/],
     ['hooks/review-classify.py', /^SIGNAL_MEMBERS = \('reuse-analyzer', 'comment-analyzer'\)$/m, 'review-battery.md', /\*\*reuse-analyzer\*\* \(a function declaration or an arrow-function `const`\) and \*\*comment-analyzer\*\* \(three comment lines\)/],
     ['hooks/done-claim-gate.sh', /commit_due=any\(commit_at\.search\(c\) for c in cmds\[feedback_cmds:\]\)/, 'review-battery.md', /a commit while source is unreviewed, which is blocked once per commit/],
-    ['hooks/done-claim-gate.sh', /each at `effort: high`, or `effort: low` for a rerun/, 'review-routing.md', /\*\*high\*\* on HIGH risk \(below\), a loosened guard or an owed member's first run over a range/],
+    ['hooks/review-classify.py', /^TRIM_MEMBERS = \('delete-list', 'simplify', 'modern-ts-analyzer', 'shortcut-debt'\)$/m, 'review-battery.md', /\*\*Trim\.\*\* `\/delete-list` and `\/simplify` are owed at 20 or more too, modern-ts-analyzer when a web file is among them, `\/shortcut-debt` when/],
+    ['hooks/done-claim-gate.sh', /each agent at `effort: high`, or `effort: low` for a rerun/, 'review-routing.md', /\*\*high\*\* on HIGH risk \(below\), a loosened guard or an owed member's first run over a range/],
     ['hooks/enforce-subagent-model.sh', /names its effort/, 'subagent-tiers-enforcement.md', /with no `effort`/],
   ];
   for (const [hook, hookPattern, doc, docPattern] of pairs) {

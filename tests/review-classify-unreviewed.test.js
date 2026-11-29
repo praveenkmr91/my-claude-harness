@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   tmpDir, stamp, sourceLines, withCatch, toolCall, writeOf, editOf, dispatchOf, resultOf, classifyTranscript,
-  written, plainRun, linkedRun, reviewer, required, owedFor, four, bigFive, bigSix, bigFiveWithout,
+  written, plainRun, linkedRun, reviewer, required, owedFor, four, trim, withTrim, trimRuns, trimReviewer, bigFive, bigSix, bigFiveWithout,
 } = require('./helpers/review-classify');
 
 test('review-classify unreviewed source lines', async (t) => {
@@ -15,7 +15,7 @@ test('review-classify unreviewed source lines', async (t) => {
 
   await t.test('a subagent transcript writes 30 source lines: code-added counts them and code-reviewer is required', () => {
     const out = classifyTranscript({ main: mainOnly, agents: { 'agent-a1.jsonl': (repo) => [writeOf(path.join(repo, 'impl.ts'), sourceLines(30), { at: stamp(1) })] } });
-    assert.match(out, / code-added=30 required=code-reviewer /);
+    assert.match(out, / code-added=30 required=code-reviewer,delete-list,simplify,modern-ts-analyzer /);
   });
 
   await t.test('quiet: the same main transcript with no subagents directory counts nothing', () => {
@@ -24,7 +24,7 @@ test('review-classify unreviewed source lines', async (t) => {
 
   await t.test('a catch in the written source adds silent-failure-hunter to required', () => {
     const out = classifyTranscript({ main: written('impl.ts', sourceLines(30, withCatch)) });
-    assert.match(out, / required=code-reviewer,silent-failure-hunter /);
+    assert.match(out, withTrim(['code-reviewer', 'silent-failure-hunter']));
   });
 
   await t.test('quiet: the same catch in a test file owes nothing, code-reviewer included', () => {
@@ -48,7 +48,7 @@ test('review-classify unreviewed source lines', async (t) => {
     const code = sourceLines(30);
     const out = classifyTranscript({ commit: { 'a.ts': 'export const a = 1;\n' }, onDisk: { 'a.ts': `export const a = 1;\n${code}` }, main: written('a.ts', code) });
     assert.doesNotMatch(out, / lenses=comment-analyzer /);
-    assert.match(out, / required=code-reviewer /);
+    assert.match(out, withTrim(['code-reviewer']));
   });
 
   const ab = { 'a.ts': sourceLines(30), 'b.ts': sourceLines(25) };
@@ -60,8 +60,9 @@ test('review-classify unreviewed source lines', async (t) => {
       ...linkedRun('code-reviewer', { id: 'run1', agent: 'r1', at: 2 }),
       writeOf(path.join(repo, 'b.ts'), ab['b.ts'], { at: stamp(3) }),
       ...(secondShown ? linkedRun('code-reviewer', { id: 'run2', agent: 'r2', at: 5 }) : []),
+      ...trimRuns({ at: 6 }),
     ],
-    agents: { ...reviewer(['a.ts'], { agent: 'r1' }), ...(secondShown ? reviewer(secondShown, { agent: 'r2' }) : {}) },
+    agents: { ...reviewer(['a.ts'], { agent: 'r1' }), ...(secondShown ? reviewer(secondShown, { agent: 'r2' }) : {}), ...trimReviewer(['a.ts', 'b.ts']) },
   });
 
   await t.test('coverage: 30 lines in a.ts shown to a code-reviewer run, then 25 in b.ts, leave code-reviewer required for b.ts', () => {
@@ -90,15 +91,17 @@ test('review-classify unreviewed source lines', async (t) => {
       main: (repo) => [
         writeOf(path.join(repo, 'a.ts'), sourceLines(30), { at: stamp(1) }),
         ...linkedRun('code-reviewer', { at: 2 }),
+        ...trimRuns(),
         editOf(path.join(repo, 'a.ts'), sourceLines(5), { at: stamp(3) }),
       ],
-      agents: reviewer(['a.ts']),
+      agents: { ...reviewer(['a.ts']), ...trimReviewer(['a.ts']) },
     });
     assert.match(out, / code-added=5 required=none /);
   });
 
   const reviewed = (subagentType, { error = false, id = 'review', tool = 'Agent', result = true } = {}) => (repo) => [
     writeOf(path.join(repo, 'impl.ts'), sourceLines(30), { at: stamp(1) }),
+    ...trimRuns(),
     ...(subagentType ? [toolCall(tool, { subagent_type: subagentType, description: 'review', prompt: 'review' }, { id, at: stamp(2) }), ...(result ? [resultOf(id, { error, at: stamp(2) })] : [])] : []),
     editOf(path.join(repo, 'impl.ts'), sourceLines(5), { at: stamp(3) }),
   ];
@@ -182,8 +185,8 @@ test('review-classify unreviewed source lines', async (t) => {
     assert.match(classifyTranscript({ main: written('impl.ts', sourceLines(200)) }), bigFive);
   });
 
-  await t.test('quiet: 199 source lines list code-reviewer alone', () => {
-    assert.match(classifyTranscript({ main: written('impl.ts', sourceLines(199)) }), / code-added=199 required=code-reviewer /);
+  await t.test('quiet: 199 source lines list code-reviewer and the trim members, no Big member', () => {
+    assert.match(classifyTranscript({ main: written('impl.ts', sourceLines(199)) }), / code-added=199 required=code-reviewer,delete-list,simplify,modern-ts-analyzer /);
   });
 
   await t.test('quiet: 200 lines in impl.test.ts list nothing', () => {
@@ -198,13 +201,13 @@ test('review-classify unreviewed source lines', async (t) => {
     assert.match(classifyTranscript({ main: written('src/tests/flow.ts', sourceLines(30)) }), / code-added=0 required=none /);
   });
 
-  await t.test('quiet: three new 10-line source files are bulk but list code-reviewer alone', () => {
+  await t.test('quiet: three new 10-line source files are bulk but list code-reviewer and the trim members only', () => {
     const names = ['one.ts', 'two.ts', 'three.ts'];
     const out = classifyTranscript({
       onDisk: Object.fromEntries(names.map((name) => [name, sourceLines(10)])),
       main: (repo) => names.map((name, i) => writeOf(path.join(repo, name), sourceLines(10), { at: stamp(i + 1) })),
     });
-    assert.match(out, / bulk=yes code-added=30 required=code-reviewer /);
+    assert.match(out, / bulk=yes code-added=30 required=code-reviewer,delete-list,simplify,modern-ts-analyzer /);
   });
 
   await t.test('big: 25 lines in src/useAuth.ts, a risk path, add security-review to the five', () => {
@@ -223,7 +226,7 @@ test('review-classify unreviewed source lines', async (t) => {
     assert.match(classifyTranscript({ main: written('impl.ts', sourceLines(200, withCatch)) }), bigFive);
   });
 
-  await t.test('delete-list and reuse-analyzer leave required but stay in lenses on 300 bulk lines', () => {
+  await t.test('reuse-analyzer leaves required but stays in lenses beside delete-list on 300 bulk lines', () => {
     const out = classifyTranscript({ onDisk: { 'impl.ts': sourceLines(300) }, main: written('impl.ts', sourceLines(300)) });
     assert.match(out, bigFive);
     assert.match(out, / lenses=\S*reuse-analyzer\S*delete-list/);
@@ -237,11 +240,11 @@ test('review-classify unreviewed source lines', async (t) => {
     ...Array.from({ length: 26 }, (_, i) => `export const v${i} = ${i};`),
   ].join('\n') + '\n';
 
-  await t.test('signals: 30 code lines holding 3 comment lines and a legacy var join lenses; comment-analyzer is required, modern-ts-analyzer is not', () => {
+  await t.test('signals: 30 code lines holding 3 comment lines and a legacy var join lenses; comment-analyzer is required beside the trim members', () => {
     const out = classifyTranscript({ onDisk: { 'impl.ts': lensFile }, main: written('impl.ts', lensFile) });
     assert.match(out, / lenses=\S*comment-analyzer/);
     assert.match(out, / lenses=\S*modern-ts-analyzer/);
-    assert.match(out, / required=code-reviewer,comment-analyzer /);
+    assert.match(out, withTrim(['code-reviewer', 'comment-analyzer']));
   });
 
   const afterBig = (...records) => (repo) => [writeOf(path.join(repo, 'impl.ts'), sourceLines(200), { at: stamp(1) }), ...records.flat()];
@@ -254,7 +257,7 @@ test('review-classify unreviewed source lines', async (t) => {
       ],
     });
     assert.match(out, / code-added=5 /);
-    assert.match(out, required(four));
+    assert.match(out, required([...four, ...trim]));
   });
 
   await t.test('big: a placement-analyzer run after 200 lines clears placement-analyzer alone', () => {
@@ -327,4 +330,68 @@ test('review-classify unreviewed source lines', async (t) => {
     assert.match(out, bigSix);
     assert.equal(owedFor(out, 'security-review'), 'src/useAuth.ts');
   });
+
+  const shortcutLine = '// shortcut: x, upgrade when y';
+  const sharedAgents = { ...reviewer(['impl.ts'], { agent: 'r1' }), ...reviewer(['impl.ts'], { agent: 'r2' }) };
+  const clearedRuns = ({ without } = {}) => [
+    ...linkedRun('code-reviewer', { id: 'cr', agent: 'r1' }),
+    ...['delete-list', 'simplify'].filter((member) => member !== without).flatMap((member) => linkedRun(member, { id: member })),
+    ...linkedRun('modern-ts-analyzer', { id: 'mt', agent: 'r2' }),
+  ];
+  const trimWrite = (repo, count = 30) => writeOf(path.join(repo, 'impl.ts'), sourceLines(count), { at: stamp(1) });
+
+  await t.test('trim: 30 lines in a .ts file list code-reviewer, delete-list, simplify and modern-ts-analyzer', () => {
+    assert.match(classifyTranscript({ main: written('impl.ts', sourceLines(30)) }), / code-added=30 required=code-reviewer,delete-list,simplify,modern-ts-analyzer /);
+  });
+
+  await t.test('trim: Skill calls for delete-list and simplify, with finished modern-ts-analyzer and code-reviewer runs shown the file, list nothing', () => {
+    const out = classifyTranscript({ onDisk: { 'impl.ts': sourceLines(30) }, main: (repo) => [trimWrite(repo), ...clearedRuns()], agents: sharedAgents });
+    assert.match(out, / required=none /);
+    assert.doesNotMatch(out, /owed-files=/);
+  });
+
+  await t.test('trim twin: 19 lines list none of the four', () => {
+    assert.match(classifyTranscript({ main: written('impl.ts', sourceLines(19)) }), / code-added=19 required=none /);
+  });
+
+  await t.test('trim twin: 30 lines in a .sh file list delete-list and simplify but not modern-ts-analyzer', () => {
+    const out = classifyTranscript({ main: written('run.sh', sourceLines(30)) });
+    assert.match(out, required(['code-reviewer', 'delete-list', 'simplify']));
+    assert.doesNotMatch(out, /modern-ts-analyzer/);
+  });
+
+  await t.test('trim twin: 30 .ts lines under review_scope=report list none of the four', () => {
+    assert.match(classifyTranscript({ main: written('impl.ts', sourceLines(30)), input: { review_scope: 'report' } }), / required=none /);
+  });
+
+  await t.test('trim twin: a 10-line edit after every member cleared the file lists nothing', () => {
+    const out = classifyTranscript({
+      onDisk: { 'impl.ts': sourceLines(30) },
+      main: (repo) => [trimWrite(repo), ...clearedRuns(), editOf(path.join(repo, 'impl.ts'), sourceLines(10), { at: stamp(3) })],
+      agents: sharedAgents,
+    });
+    assert.match(out, / required=none /);
+  });
+
+  await t.test('trim: 30 .ts lines holding a shortcut: marker also list shortcut-debt', () => {
+    const out = classifyTranscript({ main: written('impl.ts', sourceLines(30, shortcutLine)) });
+    assert.match(out, required(['code-reviewer', ...trim, 'shortcut-debt']));
+  });
+
+  await t.test('trim twin: the same 30 lines without the marker do not list shortcut-debt', () => {
+    const out = classifyTranscript({ main: written('impl.ts', sourceLines(30)) });
+    assert.match(out, withTrim(['code-reviewer']));
+    assert.doesNotMatch(out, /shortcut-debt/);
+  });
+
+  const simplifyTwins = [
+    ['a simplify Skill call before the write', (repo) => [...plainRun('simplify', { id: 'simplify', at: 0 }), trimWrite(repo), ...clearedRuns({ without: 'simplify' })]],
+    ['a simplify Skill call with an errored result', (repo) => [trimWrite(repo), ...clearedRuns({ without: 'simplify' }), ...plainRun('simplify', { id: 'simplify', error: true })]],
+    ['an Agent dispatch with subagent_type simplify', (repo) => [trimWrite(repo), ...clearedRuns({ without: 'simplify' }), dispatchOf('simplify', { id: 'simplify', at: stamp(2) }), resultOf('simplify', { at: stamp(2) })]],
+  ];
+  for (const [name, main] of simplifyTwins) {
+    await t.test(`trim twin: ${name} leaves simplify listed`, () => {
+      assert.match(classifyTranscript({ onDisk: { 'impl.ts': sourceLines(30) }, main, agents: sharedAgents }), / required=simplify /);
+    });
+  }
 });

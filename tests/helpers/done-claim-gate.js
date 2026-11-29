@@ -17,6 +17,11 @@ const LENS_SKIPS = 'reuse-analyzer: skip — rename only\nplacement-analyzer: sk
 const LEARN_SKIP = 'learn: skip — nothing new this build';
 const RAW_OUTPUT = 'Raw output: /private/tmp/s/scratchpad/step1-checks.txt';
 const CODE_REVIEW = { type: 'tool_use', id: 'code-review-run', name: 'Agent', input: { subagent_type: 'code-reviewer', prompt: 'review' } };
+const TRIM_REVIEWS = [
+  { type: 'tool_use', id: 'delete-list-run', name: 'Skill', input: { skill: 'delete-list' } },
+  { type: 'tool_use', id: 'simplify-run', name: 'Skill', input: { skill: 'simplify' } },
+  { type: 'tool_use', id: 'modern-ts-run', name: 'Agent', input: { subagent_type: 'modern-ts-analyzer', prompt: 'review' } },
+];
 const LENS_AGENTS = ['reuse-analyzer', 'placement-analyzer'].map((subagent_type) => ({ type: 'tool_use', name: 'Agent', input: { subagent_type } }));
 
 const handBack = (name) => ({
@@ -113,6 +118,7 @@ module.exports = {
   RAW_OUTPUT,
   LENS_AGENTS,
   CODE_REVIEW,
+  TRIM_REVIEWS,
   handBack,
   handBackAttachment,
   repoWith,

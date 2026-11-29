@@ -174,7 +174,7 @@ def unshown_line(member,files):
 def required_status(required,owed_files):
     if required=='none': return None
     owed=required.split(',')
-    block=f"REVIEW AGENTS NOT RUN for {', '.join(owed)}: source written in this session still owes each a run. Run `security-review` as a `Skill` call and the rest as agents, each at `effort: high`, or `effort: low` for a rerun after a round that only applied their findings (~/.claude/review-battery.md says what each is for); a typed findings or skip line does not count. An agent run clears the files its transcript shows; `security-review` clears on its Skill call. Give each everything written since its last run, never the last commit alone."
+    block=f"REVIEW AGENTS NOT RUN for {', '.join(owed)}: source written in this session still owes each a run. Run `security-review`, `delete-list`, `simplify` and `shortcut-debt` as `Skill` calls and the rest as agents, each agent at `effort: high`, or `effort: low` for a rerun after a round that only applied their findings (~/.claude/review-battery.md says what each is for); a typed findings or skip line does not count. An agent run clears the files its transcript shows; a skill member clears on its Skill call. Give each everything written since its last run, never the last commit alone."
     return '\n'.join([block]+[unshown_line(m,owed_files[m]) for m in owed if m in owed_files])
 problems=[]
 # Mirrors the verb table in review-routing.md and review-battery.md — a member renamed there must be renamed here. The verb comes from the reply's `Pass:` line, never the prompt, because a prompt that only discusses a verb is not an ask for it.
@@ -186,7 +186,7 @@ NAMED_VERBS={
 for verb,members in NAMED_VERBS.items():
     if not re.search(label_open+r'Pass'+label_close+verb+r'\b','\n'.join(texts),re.M|re.I): continue
     missing=[m for m in members if m not in ran and not re.search(label_open+re.escape(m)+label_close+r'not run[ \t]*[—–:-][ \t]*\S','\n'.join(texts),re.M)]
-    if missing: problems.append(f"NAMED VERB NOT RUN: this reply announces `Pass: {verb}`, and no Skill/Agent call ran for {', '.join(missing)}. A verdict line does not count here — invoke each member, or write `<member>: not run — <reason>` for each one you are not running.")
+    if missing: problems.append(f"NAMED VERB NOT RUN: this reply announces `Pass: {verb}`, and no Skill/Agent call ran for {', '.join(missing)}. A verdict line does not count here — invoke each member, or write `<member>: not run — <reason>` for each one you are not running."+(" Another member covering the same ground is no reason for `simplify`: the battery and `/delete-list` do not replace it, on work of any size." if 'simplify' in missing else ''))
 if nudged and 'implementer' not in ran and not re.search(label_open+r'implementer'+label_close+r'(?:dispatching\b|'+skip_reason+r')','\n'.join(texts),re.M):
     problems.append("IMPLEMENTER NUDGE UNANSWERED: opus-write-nudge fired this turn and no `implementer` dispatch or verdict line followed. Write `implementer: dispatching` (and dispatch) or `implementer: skip — <reason>`.")
 plan_tail=[l for l in final.split('\n') if l.strip() and not verdict.match(l)]

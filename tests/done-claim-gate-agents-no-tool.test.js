@@ -7,7 +7,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { HOOK_PATH, tmpDir, RAW_OUTPUT, runFull, runWithResults } = require('./helpers/done-claim-gate');
 const {
-  stamp, sourceLines, CLAIM, scratchRepo, writeOf, dispatchOf, checked, opts, blocked, quiet, ALL_NAMES, BIG_NAMES, allRuns, bigDispatches,
+  stamp, sourceLines, CLAIM, scratchRepo, writeOf, dispatchOf, checked, opts, blocked, quiet, ALL_NAMES, BIG_NAMES, REPORT_NAMES, withTrim, trimRuns, allRuns, bigDispatches,
 } = require('./helpers/done-claim-gate-agents');
 
 test('done-claim gate: review agents on no-tool claims and claim wording', async (t) => {
@@ -24,17 +24,17 @@ test('done-claim gate: review agents on no-tool claims and claim wording', async
     for (const text of ['Not done yet.', 'Step 3 done.', 'The submission works.', 'The work isn\'t complete.', 'The work is not complete.']) quiet(reply(text));
   });
 
-  await t.test('"Done" on a no-tool turn over 300 uncovered lines is blocked naming exactly the five members; runs after the write are quiet', () => {
+  await t.test('"Done" on a no-tool turn over 300 uncovered lines is blocked naming exactly the eight members; runs after the write are quiet', () => {
     const repo = scratchRepo();
     const turn = (...runs) => runWithResults('Done.', [writeOf(repo, 'impl.ts', sourceLines(300), stamp(1)), ...runs, { prompt: 'next', timestamp: stamp(3) }], opts(repo));
     blocked(turn(), ALL_NAMES);
     quiet(turn(...allRuns(stamp(2))));
   });
 
-  await t.test('a no-tool claim after 30 unreviewed lines is blocked for code-reviewer; quiet once it was dispatched after the write', () => {
+  await t.test('a no-tool claim after 30 unreviewed lines is blocked for code-reviewer and the trim members; quiet once they ran after the write', () => {
     const repo = scratchRepo();
-    blocked(runWithResults('Yes, it\'s done.', noCodeTurn(repo), opts(repo)), 'code-reviewer');
-    const reviewed = [writeOf(repo, 'impl.ts', sourceLines(30), stamp(1)), dispatchOf('code-reviewer', stamp(2)), { prompt: 'next', timestamp: stamp(3) }];
+    blocked(runWithResults('Yes, it\'s done.', noCodeTurn(repo), opts(repo)), withTrim('code-reviewer'));
+    const reviewed = [writeOf(repo, 'impl.ts', sourceLines(30), stamp(1)), dispatchOf('code-reviewer', stamp(2)), ...trimRuns(stamp(2)), { prompt: 'next', timestamp: stamp(3) }];
     quiet(runWithResults('Yes, it\'s done.', reviewed, opts(repo)));
   });
 
@@ -106,7 +106,7 @@ test('done-claim gate: review agents on no-tool claims and claim wording', async
       { record: { type: 'user', isMeta: true, message: { content: `Another Claude session sent a message:\n${envelope('[GO demo] Carry on with step 2.')}` } } },
     ];
     const retry = (reply, ...runs) => runWithResults(reply, [...window, ...runs], opts(repo, { stopHookActive: true }));
-    blocked(retry('Done: step 2 built.', writeOf(repo, 'src/impl.ts', sourceLines(200), stamp(3))), BIG_NAMES);
+    blocked(retry('Done: step 2 built.', writeOf(repo, 'src/impl.ts', sourceLines(200), stamp(3))), REPORT_NAMES);
     quiet(retry('Done. REPORT sent.'));
   });
 

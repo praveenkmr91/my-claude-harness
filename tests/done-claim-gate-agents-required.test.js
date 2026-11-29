@@ -7,7 +7,7 @@ const path = require('node:path');
 const { tmpDir, LEARN_SKIP, nextSeq, runWithResults } = require('./helpers/done-claim-gate');
 const {
   stamp, sourceLines, withCatch, CLAIM, NOT_RUN, scratchRepo, writeOf, dispatchOf, skillOf, resultOf, checked, committed, shipped, landed,
-  agentFeedback, opts, blocked, quiet, AGENT_MEMBERS, ALL_NAMES, BIG_NAMES, SIX_NAMES, allRuns, bigDispatches,
+  agentFeedback, opts, blocked, quiet, AGENT_MEMBERS, ALL_NAMES, BIG_NAMES, SIX_NAMES, withTrim, trimRuns, allRuns, bigDispatches,
 } = require('./helpers/done-claim-gate-agents');
 
 test('done-claim gate: required review agents', async (t) => {
@@ -15,22 +15,22 @@ test('done-claim gate: required review agents', async (t) => {
     const repo = scratchRepo();
     const thirty = writeOf(repo, 'impl.ts', sourceLines(30), stamp(1));
     const fires = runWithResults(CLAIM, [thirty, checked(stamp(3))], opts(repo));
-    blocked(fires, 'code-reviewer');
-    assert.match(fires.stderr, /: source written in this session still owes each a run\. Run `security-review` as a `Skill` call and the rest as agents, each at `effort: high`, or `effort: low` for a rerun after a round that only applied their findings /);
-    quiet(runWithResults(CLAIM, [thirty, dispatchOf('code-reviewer', stamp(2)), checked(stamp(3))], opts(repo)));
+    blocked(fires, withTrim('code-reviewer'));
+    assert.match(fires.stderr, /: source written in this session still owes each a run\. Run `security-review`, `delete-list`, `simplify` and `shortcut-debt` as `Skill` calls and the rest as agents, each agent at `effort: high`, or `effort: low` for a rerun after a round that only applied their findings /);
+    quiet(runWithResults(CLAIM, [thirty, dispatchOf('code-reviewer', stamp(2)), ...trimRuns(stamp(2)), checked(stamp(3))], opts(repo)));
     for (const line of ['code-reviewer: 0 findings', 'code-reviewer: skip — reviewed by hand', 'code-reviewer: not run — small change']) {
-      blocked(runWithResults(`${CLAIM}\n${line}`, [thirty, checked(stamp(3))], opts(repo)), 'code-reviewer');
+      blocked(runWithResults(`${CLAIM}\n${line}`, [thirty, checked(stamp(3))], opts(repo)), withTrim('code-reviewer'));
     }
     const caught = [writeOf(repo, 'api.ts', sourceLines(30, withCatch), stamp(1)), checked(stamp(3))];
-    blocked(runWithResults(`${CLAIM}\nsilent-failure-hunter: 0 findings`, caught, opts(repo)), 'code-reviewer, silent-failure-hunter');
+    blocked(runWithResults(`${CLAIM}\nsilent-failure-hunter: 0 findings`, caught, opts(repo)), withTrim('code-reviewer, silent-failure-hunter'));
   });
 
   await t.test('a claim over 30 lines holding a function declaration is blocked for code-reviewer and reuse-analyzer; quiet once both ran', () => {
     const repo = scratchRepo();
     const declared = writeOf(repo, 'impl.ts', sourceLines(30, 'export function build() { return 1; }'), stamp(1));
-    blocked(runWithResults(CLAIM, [declared, checked(stamp(3))], opts(repo)), 'code-reviewer, reuse-analyzer');
-    blocked(runWithResults(CLAIM, [declared, dispatchOf('code-reviewer', stamp(2)), checked(stamp(3))], opts(repo)), 'reuse-analyzer');
-    quiet(runWithResults(CLAIM, [declared, dispatchOf('code-reviewer', stamp(2)), dispatchOf('reuse-analyzer', stamp(2)), checked(stamp(3))], opts(repo)));
+    blocked(runWithResults(CLAIM, [declared, checked(stamp(3))], opts(repo)), withTrim('code-reviewer, reuse-analyzer'));
+    blocked(runWithResults(CLAIM, [declared, dispatchOf('code-reviewer', stamp(2)), checked(stamp(3))], opts(repo)), withTrim('reuse-analyzer'));
+    quiet(runWithResults(CLAIM, [declared, dispatchOf('code-reviewer', stamp(2)), dispatchOf('reuse-analyzer', stamp(2)), ...trimRuns(stamp(2)), checked(stamp(3))], opts(repo)));
   });
 
   await t.test('a claim over 200 unreviewed lines with code-reviewer dispatched is blocked for the four Big members alone', () => {
@@ -89,7 +89,7 @@ test('done-claim gate: required review agents', async (t) => {
     });
     const dispatches = AGENT_MEMBERS.filter((member) => member !== without).map((member) => dispatchOf(member, stamp(2), undefined, !(linked && member === 'placement-analyzer')));
     const link = linked ? [resultOf('dispatch-placement-analyzer', false, stamp(2), 'done\nagentId: r1 (use SendMessage to continue)')] : [];
-    return [...writes, ...dispatches, ...link, checked(stamp(3))];
+    return [...writes, ...dispatches, ...trimRuns(stamp(2)), ...link, checked(stamp(3))];
   };
   const TWO_FILES = [['a.ts', 200], ['b.ts', 200]];
 
@@ -158,12 +158,12 @@ test('done-claim gate: required review agents', async (t) => {
     const repo = scratchRepo();
     const thirty = writeOf(repo, 'impl.ts', sourceLines(30), stamp(1));
     const commitTurn = [thirty, checked(stamp(3)), committed(stamp(4))];
-    blocked(runWithResults('Committed as abc1234.', commitTurn, opts(repo)), 'code-reviewer');
+    blocked(runWithResults('Committed as abc1234.', commitTurn, opts(repo)), withTrim('code-reviewer'));
     quiet(runWithResults('Diff is above.\nSay yes and I will commit.', [thirty, checked(stamp(3))], opts(repo)));
     for (const stopHookActive of [true, false]) {
       quiet(runWithResults('The reviewers are still running.', [...commitTurn, agentFeedback()], opts(repo, { stopHookActive })));
-      blocked(runWithResults('Committed the follow-up as def5678.', [...commitTurn, agentFeedback(), committed(stamp(5))], opts(repo, { stopHookActive })), 'code-reviewer');
-      blocked(runWithResults(CLAIM, [...commitTurn, agentFeedback()], opts(repo, { stopHookActive })), 'code-reviewer');
+      blocked(runWithResults('Committed the follow-up as def5678.', [...commitTurn, agentFeedback(), committed(stamp(5))], opts(repo, { stopHookActive })), withTrim('code-reviewer'));
+      blocked(runWithResults(CLAIM, [...commitTurn, agentFeedback()], opts(repo, { stopHookActive })), withTrim('code-reviewer'));
     }
     quiet(runWithResults('Committed as abc1234.', [writeOf(repo, 'small.ts', sourceLines(3), stamp(1)), checked(stamp(3)), committed(stamp(4))], opts(repo)));
   });

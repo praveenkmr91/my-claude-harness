@@ -101,7 +101,7 @@ test('review-routing: the first injection stays under the hook output limit with
   fs.writeFileSync(transcript, `${JSON.stringify({ type: 'assistant', timestamp: '2099-01-01T00:00:01.000Z', message: { content: writes } })}\n`);
   const sessionId = `harness-size-${process.pid}-${Date.now()}`;
   const out = execFileSync('bash', [path.join(ROOT, 'hooks', 'review-routing-once.sh')], { input: JSON.stringify({ prompt: 'review', session_id: sessionId, transcript_path: transcript }), cwd: home, encoding: 'utf8', env: { ...process.env, HOME: home } });
-  assert.match(out, / required=code-reviewer,silent-failure-hunter,reuse-analyzer,comment-analyzer /);
+  assert.match(out, / required=code-reviewer,silent-failure-hunter,reuse-analyzer,comment-analyzer,delete-list,simplify,modern-ts-analyzer /);
   assert.ok(out.length < 9800, `routing output is ${out.length} characters; over 10,000 the hook output is cut to a preview`);
   fs.rmSync(home, { recursive: true, force: true });
   fs.rmSync(`/tmp/claude-review-routing-${sessionId}`, { force: true });

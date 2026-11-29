@@ -94,7 +94,7 @@ function classifyTranscript({ main, agents, unreadable = [], onDisk = {}, commit
 
 const written = (file, content) => (repo) => [writeOf(path.join(repo, file), content, { at: stamp(1) })];
 
-const skillMembers = ['security-review'];
+const skillMembers = ['security-review', 'delete-list', 'simplify', 'shortcut-debt'];
 const runCall = (member, opts) => (skillMembers.includes(member) ? toolCall('Skill', { skill: member }, opts) : dispatchOf(member, opts));
 const plainRun = (member, { id = 'run', at = 2, error = false } = {}) => [runCall(member, { id, at: stamp(at) }), resultOf(id, { error, at: stamp(at) })];
 const linkedRun = (member, { id = 'run', agent = 'r1', at = 2 } = {}) => [
@@ -117,9 +117,13 @@ const reviewer = (shown, { agent = 'r1', brief = 'review the change', blob = bri
 const required = (members) => new RegExp(` required=${members.join(',')} `);
 const owedFor = (out, member) => (out.match(/ owed-files=([^\s>]*)>/)?.[1] ?? '').split(';').find((entry) => entry.split(':')[0].split(',').includes(member))?.split(':')[1];
 const four = ['silent-failure-hunter', 'type-design-analyzer', 'placement-analyzer', 'adversarial-reviewer'];
-const bigFive = required(['code-reviewer', ...four]);
-const bigSix = required(['code-reviewer', ...four, 'security-review']);
-const bigFiveWithout = (member) => required(['code-reviewer', ...four.filter((m) => m !== member)]);
+const trim = ['delete-list', 'simplify', 'modern-ts-analyzer'];
+const withTrim = (members) => required([...members, ...trim]);
+const trimRuns = ({ at = 2 } = {}) => trim.flatMap((member) => linkedRun(member, { id: `trim-${member}`, agent: 'trim', at }));
+const trimReviewer = (shown) => reviewer(shown, { agent: 'trim' });
+const bigFive = required(['code-reviewer', ...four, ...trim]);
+const bigSix = required(['code-reviewer', ...four, 'security-review', ...trim]);
+const bigFiveWithout = (member) => required(['code-reviewer', ...four.filter((m) => m !== member), ...trim]);
 
 module.exports = {
   written,
@@ -130,6 +134,10 @@ module.exports = {
   required,
   owedFor,
   four,
+  trim,
+  withTrim,
+  trimRuns,
+  trimReviewer,
   bigFive,
   bigSix,
   bigFiveWithout,

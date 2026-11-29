@@ -8,7 +8,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const {
   HOOK_PATH, tmpDir, LENS_SKIPS, LEARN_SKIP, RAW_OUTPUT, LENS_AGENTS,
-  CODE_REVIEW, handBack, handBackAttachment, repoWith, scratchRepo, nextSeq, run, runFull, runWithResults,
+  CODE_REVIEW, TRIM_REVIEWS, handBack, handBackAttachment, repoWith, scratchRepo, nextSeq, run, runFull, runWithResults,
 } = require('./helpers/done-claim-gate');
 
 test('done-claim gate: plan build', async (t) => {
@@ -18,6 +18,8 @@ test('done-claim gate: plan build', async (t) => {
     const { status, stderr } = runFull('Pass: harden\nadversarial-reviewer: 0 findings\nsecurity-review: 0 findings', { editedFile: null });
     assert.equal(status, 2);
     assert.match(stderr, /NAMED VERB NOT RUN[\s\S]*`Pass: harden`[\s\S]*adversarial-reviewer, security-review/);
+    assert.doesNotMatch(stderr, /no reason for `simplify`/);
+    assert.match(runFull('Pass: trim\nFindings below.', { editedFile: null }).stderr, /no reason for `simplify`/);
     assert.equal(run('Pass: harden\nTwo findings below.', { editedFile: null, reviews: [skill('adversarial-reviewer'), skill('security-review')] }), 0);
     assert.equal(run('Pass: harden\nTwo findings below.', { editedFile: null, reviews: [agent('adversarial-reviewer'), skill('security-review')] }), 0);
     const battery = ['code-reviewer', 'silent-failure-hunter', 'type-design-analyzer', 'reuse-analyzer', 'placement-analyzer', 'comment-analyzer', 'modern-ts-analyzer'];
@@ -159,7 +161,7 @@ test('done-claim gate: plan build', async (t) => {
   });
 
   await t.test('a shipping commit that deletes the repo plan file owes /learn; one that deletes another file does not', () => {
-    const ship = { editedFile: null, cwd: scratchRepo(), written: 30, reviews: [CODE_REVIEW], bashCommand: 'git rm docs/plans/demo.md && git commit -m ship' };
+    const ship = { editedFile: null, cwd: scratchRepo(), written: 30, reviews: [CODE_REVIEW, ...TRIM_REVIEWS], bashCommand: 'git rm docs/plans/demo.md && git commit -m ship' };
     const { status, stderr } = runFull('Shipped.', ship);
     assert.equal(status, 2);
     assert.match(stderr, /LEARN NOT RUN/);

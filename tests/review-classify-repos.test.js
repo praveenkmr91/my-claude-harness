@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const {
-  tmpDir, env, stamp, sourceLines, withCatch, toolCall, writeOf, classifyTranscript, linkedRun, reviewer, required, owedFor, bigSix,
+  tmpDir, env, stamp, sourceLines, withCatch, toolCall, writeOf, classifyTranscript, linkedRun, reviewer, owedFor, withTrim, trimRuns, trimReviewer, bigSix,
 } = require('./helpers/review-classify');
 
 test('review-classify writes outside the session repo', async (t) => {
@@ -26,7 +26,7 @@ test('review-classify writes outside the session repo', async (t) => {
   await t.test('30 source lines written into another repo owe code-reviewer, named by full path', () => {
     const other = otherRepo();
     const out = classifyTranscript({ main: writeIn(other, 'src/impl.ts') });
-    assert.match(out, / code-added=30 required=code-reviewer /);
+    assert.match(out, / code-added=30 required=code-reviewer,delete-list,simplify,modern-ts-analyzer /);
     assert.equal(owedFor(out, 'code-reviewer'), `${other}/src/impl.ts`);
   });
 
@@ -41,14 +41,14 @@ test('review-classify writes outside the session repo', async (t) => {
   await t.test('lines in the session repo and in another repo add up, each file named in its own form', () => {
     const other = otherRepo();
     const out = classifyTranscript({ main: (repo) => [writeOf(path.join(repo, 'here.ts'), sourceLines(10), { at: stamp(1) }), ...writeIn(other, 'there.ts', 10)()] });
-    assert.match(out, / code-added=20 required=code-reviewer /);
+    assert.match(out, / code-added=20 required=code-reviewer,delete-list,simplify,modern-ts-analyzer /);
     assert.deepEqual(owedFor(out, 'code-reviewer').split(',').sort(), [`${other}/there.ts`, 'here.ts'].sort());
   });
 
   await t.test('a session started outside any repo still owes its write into a repo', () => {
     const other = otherRepo();
     const out = classifyTranscript({ main: writeIn(other, 'src/impl.ts'), runIn: scratch('plain-') });
-    assert.equal(out, `<review-joins code-added=30 required=code-reviewer owed-files=code-reviewer:${other}/src/impl.ts>\n`);
+    assert.equal(out, `<review-joins code-added=30 required=code-reviewer,delete-list,simplify,modern-ts-analyzer owed-files=code-reviewer,delete-list,simplify,modern-ts-analyzer:${other}/src/impl.ts>\n`);
   });
 
   await t.test('quiet: a session outside any repo that wrote outside any repo owes nothing', () => {
@@ -65,8 +65,8 @@ test('review-classify writes outside the session repo', async (t) => {
     onDiskIn(other, 'src/impl.ts');
     onDiskIn(other, 'src/unrelated.ts');
     return classifyTranscript({
-      main: () => [...writeIn(other, 'src/impl.ts')(), ...linkedRun('code-reviewer', { at: 2 })],
-      agents: reviewer([shown(other)]),
+      main: () => [...writeIn(other, 'src/impl.ts')(), ...linkedRun('code-reviewer', { at: 2 }), ...trimRuns()],
+      agents: { ...reviewer([shown(other)]), ...trimReviewer([`${other}/src/impl.ts`]) },
     });
   };
 
@@ -86,8 +86,8 @@ test('review-classify writes outside the session repo', async (t) => {
     onDiskIn(other, 'src/impl.ts');
     const unresolved = path.join(tmpDir, path.basename(other));
     const out = classifyTranscript({
-      main: () => [...writeIn(unresolved, 'src/impl.ts')(), ...linkedRun('code-reviewer', { at: 2 })],
-      agents: reviewer([`${unresolved}/src/impl.ts`]),
+      main: () => [...writeIn(unresolved, 'src/impl.ts')(), ...linkedRun('code-reviewer', { at: 2 }), ...trimRuns()],
+      agents: { ...reviewer([`${unresolved}/src/impl.ts`]), ...trimReviewer([`${unresolved}/src/impl.ts`]) },
     });
     assert.match(out, / code-added=0 required=none/);
   });
@@ -96,8 +96,8 @@ test('review-classify writes outside the session repo', async (t) => {
     const [first, second] = [otherRepo(), otherRepo()];
     for (const dir of [first, second]) onDiskIn(dir, 'src/index.ts');
     const out = classifyTranscript({
-      main: () => [...writeIn(first, 'src/index.ts')(), ...writeIn(second, 'src/index.ts')(), ...linkedRun('code-reviewer', { at: 2 })],
-      agents: reviewer([`${first}/src/index.ts`]),
+      main: () => [...writeIn(first, 'src/index.ts')(), ...writeIn(second, 'src/index.ts')(), ...linkedRun('code-reviewer', { at: 2 }), ...trimRuns()],
+      agents: { ...reviewer([`${first}/src/index.ts`]), ...trimReviewer([`${first}/src/index.ts`, `${second}/src/index.ts`]) },
     });
     assert.match(out, / code-added=30 required=code-reviewer /);
     assert.equal(owedFor(out, 'code-reviewer'), `${second}/src/index.ts`);
@@ -130,13 +130,13 @@ test('review-classify writes outside the session repo', async (t) => {
     const authRepo = path.join(parent, 'auth');
     fs.mkdirSync(authRepo);
     execFileSync('git', ['init', '-q'], { cwd: authRepo, env });
-    assert.match(classifyTranscript({ main: writeIn(authRepo, 'src/impl.ts') }), required(['code-reviewer']));
+    assert.match(classifyTranscript({ main: writeIn(authRepo, 'src/impl.ts') }), withTrim(['code-reviewer']));
   });
 
   await t.test('members that owe the same files share one owed-files entry', () => {
     const other = otherRepo();
     const out = classifyTranscript({ main: () => [writeOf(path.join(other, 'impl.ts'), sourceLines(30, withCatch), { at: stamp(1) })] });
-    assert.match(out, new RegExp(` owed-files=code-reviewer,silent-failure-hunter:${other}/impl\\.ts>`));
+    assert.match(out, new RegExp(` owed-files=code-reviewer,silent-failure-hunter,delete-list,simplify,modern-ts-analyzer:${other}/impl\\.ts>`));
   });
 
   await t.test('quiet: members that owe different files keep an entry each', () => {
@@ -146,7 +146,7 @@ test('review-classify writes outside the session repo', async (t) => {
       main: (repo) => [...Object.entries(files).map(([name, source]) => writeOf(path.join(repo, name), source, { at: stamp(1) })), ...linkedRun('code-reviewer', { at: 2 })],
       agents: reviewer(['a.ts']),
     });
-    assert.match(out, / owed-files=code-reviewer:b\.ts;silent-failure-hunter:a\.ts,b\.ts>/);
+    assert.match(out, / owed-files=code-reviewer:b\.ts;silent-failure-hunter,delete-list,simplify,modern-ts-analyzer:a\.ts,b\.ts>/);
   });
 
   const comments = Array.from({ length: 30 }, (_, i) => `// note ${i}`).join('\n') + '\n';
@@ -160,8 +160,8 @@ test('review-classify writes outside the session repo', async (t) => {
     const other = otherRepo();
     const out = commentOnlyHere(writeIn(other, 'src/impl.ts'));
     assert.match(out, / lenses=comment-analyzer /);
-    assert.match(out, / required=code-reviewer /);
-    assert.match(out, new RegExp(` owed-files=code-reviewer:${other}/src/impl\\.ts>`));
+    assert.match(out, withTrim(['code-reviewer']));
+    assert.match(out, new RegExp(` owed-files=code-reviewer,delete-list,simplify,modern-ts-analyzer:${other}/src/impl\\.ts>`));
   });
 
   await t.test('quiet: two lines in another repo beside that comment-only diff stay under the floor', () => {

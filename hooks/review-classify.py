@@ -1,5 +1,5 @@
 # Hook JSON on stdin (it may also carry review_base, the sha before a builder step, and review_scope=report for a REPORT, both set by done-claim-gate.sh), <review-joins> line out. done-claim-gate.sh parses verb=, lenses=, required= (matched as `code-added=<n> required=`) and owed-files= — keep those keys.
-# required= is the only clearing path: a write to a code file outside TEST_FILE_ANY, in the session's repo or any other git repo, is cleared for a member by a finished, non-errored main-thread run of that member started after the write and shown the file; every run up to this call counts. code-reviewer is owed at 20+ uncleared lines, silent-failure-hunter and type-design-analyzer at 20+ when their own uncleared web text holds their signal, and those two plus placement-analyzer and adversarial-reviewer when the 20+ reach 200 or a path is high-risk; security-review is owed at 20+ lines only with a high-risk path. reuse-analyzer and comment-analyzer are owed at 20+ on their own signal alone, never by size. security-review runs as a main-thread Skill call, the rest as agents. review_scope=report lists only the members the Big rule owes. owed-files= names each owed member's uncleared files, as `member,member:file,file` entries joined by `;`.
+# required= is the only clearing path: a write to a code file outside TEST_FILE_ANY, in the session's repo or any other git repo, is cleared for a member by a finished, non-errored main-thread run of that member started after the write and shown the file; every run up to this call counts. code-reviewer is owed at 20+ uncleared lines, silent-failure-hunter and type-design-analyzer at 20+ when their own uncleared web text holds their signal, and those two plus placement-analyzer and adversarial-reviewer when the 20+ reach 200 or a path is high-risk; security-review is owed at 20+ lines only with a high-risk path. reuse-analyzer and comment-analyzer are owed at 20+ on their own signal alone, never by size. The trim members are owed at 20+ lines too: delete-list and simplify always, modern-ts-analyzer when a web file is among them, shortcut-debt when the uncleared web text holds a `shortcut:` marker. security-review, delete-list, simplify and shortcut-debt run as main-thread Skill calls, the rest as agents. review_scope=report lists only the members the Big rule owes. owed-files= names each owed member's uncleared files, as `member,member:file,file` entries joined by `;`.
 import functools
 import glob
 import json
@@ -60,8 +60,9 @@ LEGACY_SYNTAX = rx(r'(^|[^.\w$])var\s|\.indexOf\([^)]*\)\s*[!=<>]=*\s*-1|Object\
 CODE_PATHSPEC = ['*.ts', '*.tsx', '*.js', '*.jsx', '*.mjs', '*.cjs', '*.vue', ':!*.test.*', ':!*.spec.*', ':!**/__tests__/**', ':!tests/**']
 BIG_MEMBERS = ('silent-failure-hunter', 'type-design-analyzer', 'placement-analyzer', 'adversarial-reviewer', 'security-review')
 SIGNAL_MEMBERS = ('reuse-analyzer', 'comment-analyzer')
-OWED_MEMBERS = ('code-reviewer',) + BIG_MEMBERS + SIGNAL_MEMBERS
-SKILL_MEMBERS = ('security-review',)
+TRIM_MEMBERS = ('delete-list', 'simplify', 'modern-ts-analyzer', 'shortcut-debt')
+OWED_MEMBERS = ('code-reviewer',) + BIG_MEMBERS + SIGNAL_MEMBERS + TRIM_MEMBERS
+SKILL_MEMBERS = ('security-review', 'delete-list', 'simplify', 'shortcut-debt')
 
 
 def run(program, *args):
@@ -138,7 +139,6 @@ def scan_transcript(top, main):
     AGENT_ID = re.compile(r'agentId: ([A-Za-z0-9_-]+)')
     # Twin of `code` in done-claim-gate.sh.
     CODE = re.compile(r'\.(jsx?|tsx?|mjs|cjs|vue|svelte|css|scss|html|swift|kt|dart|sh|py)\b')
-    WEB = re.compile(r'\.(ts|tsx|js|jsx|mjs|cjs|vue)$')
     WORKTREE_PREFIX = re.compile(r'^\.claude/worktrees/[^/]+/')
     agent_dir = os.path.splitext(main)[0] + '/subagents'
     subagents = glob.escape(agent_dir)
@@ -311,7 +311,7 @@ def scan_transcript(top, main):
                 if cleared(ts, repo, rel, spelled, runs[member]):
                     continue
                 lines[member][(repo, rel)] = lines[member].get((repo, rel), 0) + written
-                if WEB.search(rel):
+                if WEB_FILE.search(rel):
                     texts[member].setdefault((repo, rel), []).extend(new)
     return str(since), '\n'.join(edited), lines, texts, restyled
 
@@ -380,8 +380,12 @@ def big_owed(member_paths):
 def member_owed(member, paths, text, report_scope):
     if sum(paths.values()) < 20:
         return False
-    if member == 'code-reviewer':
+    if member in ('code-reviewer', 'delete-list', 'simplify'):
         return not report_scope
+    if member == 'modern-ts-analyzer':
+        return not report_scope and any(WEB_FILE.search(rel) for _, rel in paths)
+    if member == 'shortcut-debt':
+        return not report_scope and 'shortcut:' in text
     if member == 'security-review':
         return bool(risky_paths(paths))
     signalled = not report_scope and member in signals(text)

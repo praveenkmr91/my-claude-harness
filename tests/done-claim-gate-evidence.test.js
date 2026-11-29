@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('node:os');
 const path = require('node:path');
-const { BASE_VERDICTS, CODE_REVIEW, scratchRepo, run, runFull, runWithResults } = require('./helpers/done-claim-gate');
+const { BASE_VERDICTS, CODE_REVIEW, TRIM_REVIEWS, scratchRepo, run, runFull, runWithResults } = require('./helpers/done-claim-gate');
 
 test('done-claim gate: evidence', async (t) => {
   await t.test('blocks a claim with no test or runtime command this turn', () => {
@@ -39,7 +39,7 @@ test('done-claim gate: evidence', async (t) => {
 
   await t.test('a tested claim over reviewed code owes no lens line: the lens names alone block nothing', () => {
     const built = { bashCommand: 'node --test tests/*.test.js', cwd: scratchRepo(), written: 30 };
-    const { status, stderr } = runFull('Done: the edits landed.', { ...built, reviews: [CODE_REVIEW] });
+    const { status, stderr } = runFull('Done: the edits landed.', { ...built, reviews: [CODE_REVIEW, ...TRIM_REVIEWS] });
     assert.equal(status, 0, stderr);
     assert.doesNotMatch(stderr, /REVIEW/);
     assert.match(runFull('Done: the edits landed.', built).stderr, /REVIEW AGENTS NOT RUN/);
@@ -71,7 +71,7 @@ test('done-claim gate: evidence', async (t) => {
     const unreviewed = { cwd: scratchRepo(), written: 30 };
     const noLens = runFull('Committed as abc1234.', { bashCommand: 'git commit -m x', ...unreviewed });
     assert.equal(noLens.status, 2, noLens.stderr);
-    assert.match(noLens.stderr, /REVIEW AGENTS NOT RUN for code-reviewer:/);
+    assert.match(noLens.stderr, /REVIEW AGENTS NOT RUN for code-reviewer, delete-list, simplify, modern-ts-analyzer:/);
     assert.match(runFull('Done: committed.', { bashCommand: 'node --test tests/*.test.js && git commit -m x', ...unreviewed }).stderr, /REVIEW AGENTS NOT RUN/);
     assert.equal(run('Here is the history.', { bashCommand: 'git log --grep commit', lint: false }), 0);
   });

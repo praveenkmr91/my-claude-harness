@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { HOOK_PATH, tmpDir, BASE_VERDICTS, CODE_REVIEW, nextSeq, scratchRepo, run, runFull } = require('./helpers/done-claim-gate');
+const { HOOK_PATH, tmpDir, BASE_VERDICTS, CODE_REVIEW, TRIM_REVIEWS, nextSeq, scratchRepo, run, runFull } = require('./helpers/done-claim-gate');
 
 test('done-claim gate: lenses', async (t) => {
   await t.test('typed lens lines, skipped or not, change nothing: over unreviewed code a claim with none, all or hand-written ones is blocked alike, and a code-reviewer run clears it', () => {
@@ -13,9 +13,9 @@ test('done-claim gate: lenses', async (t) => {
     for (const verdicts of ['', `\n${BASE_VERDICTS}`, '\nreuse-analyzer: looks fine\nplacement-analyzer: skipped']) {
       const { status, stderr } = runFull(`Done: the edits landed.${verdicts}`, built);
       assert.equal(status, 2, stderr);
-      assert.match(stderr, /REVIEW AGENTS NOT RUN for code-reviewer:/);
+      assert.match(stderr, /REVIEW AGENTS NOT RUN for code-reviewer, delete-list, simplify, modern-ts-analyzer:/);
     }
-    assert.equal(run('Done: the edits landed.', { ...built, reviews: [CODE_REVIEW] }), 0);
+    assert.equal(run('Done: the edits landed.', { ...built, reviews: [CODE_REVIEW, ...TRIM_REVIEWS] }), 0);
   });
 
   await t.test('verdict lines do not mask the first-line claim or the last-line commit ask', () => {

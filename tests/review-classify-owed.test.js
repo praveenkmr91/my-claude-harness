@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const {
   stamp, sourceLines, withCatch, toolCall, writeOf, resultOf, classifyTranscript,
-  written, plainRun, linkedRun, attachment, reviewer, required, owedFor, four, bigFive, bigFiveWithout,
+  written, plainRun, linkedRun, attachment, reviewer, required, owedFor, four, trim, withTrim, trimRuns, trimReviewer, bigFive, bigFiveWithout,
 } = require('./helpers/review-classify');
 
 test('review-classify owed files and background runs', async (t) => {
@@ -18,8 +18,8 @@ test('review-classify owed files and background runs', async (t) => {
   const noticeAttachment = (id) => attachment({ type: 'queued_command', commandMode: 'task-notification', prompt: noticeText(id) });
   const backgroundCoverage = (...after) => classifyTranscript({
     onDisk: { 'a.ts': sourceLines(30) },
-    main: (repo) => [writeOf(path.join(repo, 'a.ts'), sourceLines(30), { at: stamp(1) }), ...backgroundRun('code-reviewer'), ...after],
-    agents: reviewer(['a.ts']),
+    main: (repo) => [writeOf(path.join(repo, 'a.ts'), sourceLines(30), { at: stamp(1) }), ...trimRuns(), ...backgroundRun('code-reviewer'), ...after],
+    agents: { ...reviewer(['a.ts']), ...trimReviewer(['a.ts']) },
   });
 
   await t.test('background: a code-reviewer launch with no completion notification clears nothing', () => {
@@ -50,10 +50,11 @@ test('review-classify owed files and background runs', async (t) => {
     onDisk: { 'a.ts': sourceLines(30) },
     main: (repo) => [
       writeOf(path.join(repo, 'a.ts'), sourceLines(30), { at: stamp(1) }),
+      ...trimRuns(),
       toolCall('Agent', { subagent_type: 'code-reviewer', description: 'review', prompt: 'review', ...(background && { run_in_background: true }) }, { id: 'run', at: stamp(2) }),
       resultOf('run', { at: stamp(2), content: [{ type: 'text', text: 'Agent started.\nagentId: r1 (internal ID)' }] }),
     ],
-    agents: reviewer(['a.ts']),
+    agents: { ...reviewer(['a.ts']), ...trimReviewer(['a.ts']) },
   });
 
   await t.test('background: run_in_background with a reworded launch text and no notification clears nothing', () => {
@@ -91,7 +92,7 @@ test('review-classify owed files and background runs', async (t) => {
   });
 
   await t.test('report scope twin: the same 30 lines with no scope list code-reviewer and silent-failure-hunter', () => {
-    assert.match(classifyTranscript({ main: written('impl.ts', sourceLines(30, withCatch)) }), / required=code-reviewer,silent-failure-hunter /);
+    assert.match(classifyTranscript({ main: written('impl.ts', sourceLines(30, withCatch)) }), withTrim(['code-reviewer', 'silent-failure-hunter']));
   });
 
   await t.test('report scope: 25 lines in a risk path list the four plus security-review', () => {
@@ -179,7 +180,7 @@ test('review-classify owed files and background runs', async (t) => {
 
   await t.test('quiet: 30 lines left unshown are under 200, so placement-analyzer is dropped while the members with no run stay', () => {
     const out = placementRun({ files: { 'a.ts': sourceLines(250), 'b.ts': sourceLines(30) } });
-    assert.match(out, required(['code-reviewer', 'silent-failure-hunter', 'type-design-analyzer', 'adversarial-reviewer']));
+    assert.match(out, withTrim(['code-reviewer', 'silent-failure-hunter', 'type-design-analyzer', 'adversarial-reviewer']));
   });
 
   await t.test('owed-files: seven owed files print the five largest, largest first, then +2', () => {
@@ -226,11 +227,11 @@ test('review-classify owed files and background runs', async (t) => {
   };
 
   await t.test('signal: a catch in a file only silent-failure-hunter covered, then 25 plain lines elsewhere, leave code-reviewer alone', () => {
-    assert.match(catchThenPlain(sourceLines(25)), / required=code-reviewer /);
+    assert.match(catchThenPlain(sourceLines(25)), withTrim(['code-reviewer']));
   });
 
   await t.test('signal twin: the 25 lines elsewhere holding a catch list silent-failure-hunter again', () => {
-    assert.match(catchThenPlain(sourceLines(25, withCatch)), / required=code-reviewer,silent-failure-hunter /);
+    assert.match(catchThenPlain(sourceLines(25, withCatch)), withTrim(['code-reviewer', 'silent-failure-hunter']));
   });
 
   const declared = 'export function build() { return 1; }';
@@ -242,36 +243,36 @@ test('review-classify owed files and background runs', async (t) => {
   };
 
   await t.test('signal members: 30 lines holding a function declaration list code-reviewer and reuse-analyzer', () => {
-    assert.match(ownedBy(declared), / required=code-reviewer,reuse-analyzer /);
-    assert.match(ownedBy('export const build = async (input: string): Promise<number> => 1;'), / required=code-reviewer,reuse-analyzer /);
+    assert.match(ownedBy(declared), withTrim(['code-reviewer', 'reuse-analyzer']));
+    assert.match(ownedBy('export const build = async (input: string): Promise<number> => 1;'), withTrim(['code-reviewer', 'reuse-analyzer']));
   });
 
   await t.test('signal members: an arrow function whose parameter list a formatter wrapped, or that takes a type parameter, lists reuse-analyzer', () => {
     for (const first of ['export const Card = ({\n  title,\n}: CardProps) => {', 'export const submit = async (\n  values: FormValues,\n): Promise<void> => {', 'export const identity = <T,>(value: T): T => value;', 'export const submit = (\n  values: FormValues,\n): number => {', 'export const pick = (\n  a: number,\n) => a;', 'export const keyed = <T extends Record<string, unknown>>(value: T) => value;', 'export const withDefault = (a = getDefault()) => a;', 'export default function () { return 1; }', 'export function* each() { yield 1; }', 'export const legacy = function () { return 1; };']) {
-      assert.match(ownedBy(first), / required=code-reviewer,reuse-analyzer /, first);
+      assert.match(ownedBy(first), withTrim(['code-reviewer', 'reuse-analyzer']), first);
     }
   });
 
   await t.test('signal members twin: 30 plain lines, or a wrapped expression opening `= (`, list code-reviewer alone', () => {
-    assert.match(ownedBy(undefined), / required=code-reviewer /);
-    assert.match(ownedBy('export const total = (\n  1 + 2\n);'), / required=code-reviewer /);
-    assert.match(ownedBy('export const doubled = list.map((x) => x * 2);'), / required=code-reviewer /);
+    assert.match(ownedBy(undefined), withTrim(['code-reviewer']));
+    assert.match(ownedBy('export const total = (\n  1 + 2\n);'), withTrim(['code-reviewer']));
+    assert.match(ownedBy('export const doubled = list.map((x) => x * 2);'), withTrim(['code-reviewer']));
   });
 
   await t.test('signal members: 30 lines holding three comment lines list code-reviewer and comment-analyzer', () => {
-    assert.match(ownedBy(threeComments), / required=code-reviewer,comment-analyzer /);
+    assert.match(ownedBy(threeComments), withTrim(['code-reviewer', 'comment-analyzer']));
   });
 
   await t.test('signal members twin: two comment lines list code-reviewer alone', () => {
-    assert.match(ownedBy('// first\n// second'), / required=code-reviewer /);
+    assert.match(ownedBy('// first\n// second'), withTrim(['code-reviewer']));
   });
 
   await t.test('signal members: a code-reviewer run shown the file leaves reuse-analyzer listed alone', () => {
-    assert.match(declaredThenRun('code-reviewer'), / required=reuse-analyzer /);
+    assert.match(declaredThenRun('code-reviewer'), withTrim(['reuse-analyzer']));
   });
 
   await t.test('signal members twin: a reuse-analyzer run shown the file drops it and code-reviewer stays listed', () => {
-    assert.match(declaredThenRun('reuse-analyzer'), / required=code-reviewer /);
+    assert.match(declaredThenRun('reuse-analyzer'), withTrim(['code-reviewer']));
   });
 
   await t.test('signal members guard: 15 lines holding a function declaration list nothing', () => {
@@ -286,6 +287,7 @@ test('review-classify owed files and background runs', async (t) => {
     assert.match(ownedBy(declared, 30, scoped), / required=none /);
   });
 
+  const everyMember = ['code-reviewer', ...four, ...trim];
   const allRuns = (members, shown = ['impl.ts']) => ({
     main: (repo) => [
       writeOf(path.join(repo, 'impl.ts'), sourceLines(250), { at: stamp(1) }),
@@ -295,13 +297,13 @@ test('review-classify owed files and background runs', async (t) => {
   });
 
   await t.test('guard: runs shown every file list nothing and print no owed-files', () => {
-    const out = classifyTranscript({ onDisk: { 'impl.ts': sourceLines(250) }, ...allRuns(['code-reviewer', ...four]) });
+    const out = classifyTranscript({ onDisk: { 'impl.ts': sourceLines(250) }, ...allRuns(everyMember) });
     assert.match(out, / required=none /);
     assert.doesNotMatch(out, /owed-files=/);
   });
 
   await t.test('guard twin: one run not shown the file keeps that member listed with the file owed', () => {
-    const out = classifyTranscript({ onDisk: { 'impl.ts': sourceLines(250) }, ...allRuns(['code-reviewer', ...four], (member) => (member === 'adversarial-reviewer' ? ['other.ts'] : ['impl.ts'])) });
+    const out = classifyTranscript({ onDisk: { 'impl.ts': sourceLines(250) }, ...allRuns(everyMember, (member) => (member === 'adversarial-reviewer' ? ['other.ts'] : ['impl.ts'])) });
     assert.match(out, / required=adversarial-reviewer /);
     assert.equal(owedFor(out, 'adversarial-reviewer'), 'impl.ts');
   });
@@ -323,7 +325,7 @@ test('review-classify owed files and background runs', async (t) => {
   });
 
   await t.test('no scope twin: the same window with every member run and shown the file lists nothing', () => {
-    const out = noNetDiff(allRuns(['code-reviewer', ...four]));
+    const out = noNetDiff(allRuns(everyMember));
     assert.match(out, / required=none[ >]/);
     assert.doesNotMatch(out, /owed-files=/);
   });
@@ -337,7 +339,7 @@ test('review-classify owed files and background runs', async (t) => {
 
   await t.test('a comment-only window diff twin: the same window with every member run and shown the file lists nothing', () => {
     const code = sourceLines(250);
-    const out = classifyTranscript({ commit: { 'impl.ts': code }, onDisk: { 'impl.ts': `${code}// note\n` }, input: { review_base: 'HEAD' }, ...allRuns(['code-reviewer', ...four]) });
+    const out = classifyTranscript({ commit: { 'impl.ts': code }, onDisk: { 'impl.ts': `${code}// note\n` }, input: { review_base: 'HEAD' }, ...allRuns(everyMember) });
     assert.match(out, / lenses=comment-analyzer /);
     assert.match(out, / required=none /);
   });
@@ -357,7 +359,7 @@ test('review-classify owed files and background runs', async (t) => {
   await t.test('guard twin: a scan that completes prints required= and nothing on stderr', () => {
     const stderr = [];
     const out = classifyTranscript({ onDisk: { 'impl.ts': sourceLines(30) }, main: written('impl.ts', sourceLines(30)), stderr });
-    assert.match(out, / code-added=30 required=code-reviewer /);
+    assert.match(out, / code-added=30 required=code-reviewer,delete-list,simplify,modern-ts-analyzer /);
     assert.equal(stderr.join(''), '');
   });
 

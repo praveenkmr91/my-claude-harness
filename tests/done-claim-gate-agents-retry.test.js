@@ -8,7 +8,7 @@ const { spawnSync } = require('node:child_process');
 const { HOOK_PATH, tmpDir, LENS_SKIPS, LEARN_SKIP, handBack, env, nextSeq, runWithResults } = require('./helpers/done-claim-gate');
 const {
   stamp, sourceLines, withCatch, CLAIM, ASK, scratchRepo, writeOf, dispatchOf, checked, committed, shipped, landed,
-  feedbackOf, agentFeedback, opts, blocked, quiet, ALL_NAMES, BIG_NAMES, SIX_NAMES, allRuns,
+  feedbackOf, agentFeedback, opts, blocked, quiet, ALL_NAMES, BIG_NAMES, SIX_NAMES, withTrim, trimRuns, allRuns,
 } = require('./helpers/done-claim-gate-agents');
 
 test('done-claim gate: review agents on worker writes, retries and commits', async (t) => {
@@ -25,25 +25,25 @@ test('done-claim gate: review agents on worker writes, retries and commits', asy
     const repo = scratchRepo();
     const reply = `Done: step 1 landed.\n${LENS_SKIPS}\n${LEARN_SKIP}`;
     const runs = [{ handback: handBack('implementer') }, { command: 'node --test tests/*.test.js', output: 'ℹ fail 0' }];
-    blocked(runWithResults(reply, runs, opts(repo, { transcriptPath: withWorker(repo, ['impl.ts', 30, stamp(1)]) })), 'code-reviewer');
+    blocked(runWithResults(reply, runs, opts(repo, { transcriptPath: withWorker(repo, ['impl.ts', 30, stamp(1)]) })), withTrim('code-reviewer'));
     quiet(runWithResults(reply, runs, opts(repo)));
   });
 
   await t.test('a worker write to code after a code-reviewer run re-owes it', () => {
     const repo = scratchRepo();
     const runs = [writeOf(repo, 'impl.ts', sourceLines(30), stamp(1)), dispatchOf('code-reviewer', stamp(3)), checked(stamp(5))];
-    blocked(runWithResults(CLAIM, runs, opts(repo, { transcriptPath: withWorker(repo, ['more.ts', 30, stamp(4)]) })), 'code-reviewer');
+    blocked(runWithResults(CLAIM, runs, opts(repo, { transcriptPath: withWorker(repo, ['more.ts', 30, stamp(4)]) })), withTrim('code-reviewer'));
   });
 
   await t.test('a worker write to code before the code-reviewer run leaves it quiet', () => {
     const repo = scratchRepo();
-    const runs = [writeOf(repo, 'impl.ts', sourceLines(30), stamp(1)), dispatchOf('code-reviewer', stamp(3)), checked(stamp(5))];
+    const runs = [writeOf(repo, 'impl.ts', sourceLines(30), stamp(1)), dispatchOf('code-reviewer', stamp(3)), ...trimRuns(stamp(3)), checked(stamp(5))];
     quiet(runWithResults(CLAIM, runs, opts(repo, { transcriptPath: withWorker(repo, ['more.ts', 30, stamp(2)]) })));
   });
 
   await t.test('a worker write to a non-code file after the code-reviewer run leaves it quiet', () => {
     const repo = scratchRepo();
-    const runs = [writeOf(repo, 'impl.ts', sourceLines(30), stamp(1)), dispatchOf('code-reviewer', stamp(3)), checked(stamp(5))];
+    const runs = [writeOf(repo, 'impl.ts', sourceLines(30), stamp(1)), dispatchOf('code-reviewer', stamp(3)), ...trimRuns(stamp(3)), checked(stamp(5))];
     quiet(runWithResults(CLAIM, runs, opts(repo, { transcriptPath: withWorker(repo, ['notes.md', 30, stamp(4)]) })));
   });
 
@@ -51,19 +51,19 @@ test('done-claim gate: review agents on worker writes, retries and commits', asy
     const repo = scratchRepo();
     const written = writeOf(repo, 'impl.ts', sourceLines(30), stamp(1));
     const retry = (reply, ...runs) => runWithResults(reply, runs, opts(repo, { stopHookActive: true }));
-    blocked(retry(CLAIM, written, agentFeedback()), 'code-reviewer');
-    blocked(retry(CLAIM, written, agentFeedback(), agentFeedback()), 'code-reviewer');
-    quiet(retry(CLAIM, written, agentFeedback(), dispatchOf('code-reviewer', stamp(3))));
+    blocked(retry(CLAIM, written, agentFeedback()), withTrim('code-reviewer'));
+    blocked(retry(CLAIM, written, agentFeedback(), agentFeedback()), withTrim('code-reviewer'));
+    quiet(retry(CLAIM, written, agentFeedback(), dispatchOf('code-reviewer', stamp(3)), ...trimRuns(stamp(3))));
     quiet(retry('Findings are below.', written, agentFeedback()));
     quiet(retry('Findings are below.', written, agentFeedback(), agentFeedback()));
-    quiet(retry(CLAIM, written, feedbackOf('REVIEW NOT RUN for reuse-analyzer: this turn edited code and claims done.'), dispatchOf('code-reviewer', stamp(3))));
+    quiet(retry(CLAIM, written, feedbackOf('REVIEW NOT RUN for reuse-analyzer: this turn edited code and claims done.'), dispatchOf('code-reviewer', stamp(3)), ...trimRuns(stamp(3))));
   });
 
   await t.test('repeated blocks in the window never release a claim: it is blocked while a member is owed, a signalled member included', () => {
     const repo = scratchRepo();
     const twoBlocks = (content) => [writeOf(repo, 'impl.ts', content, stamp(1)), agentFeedback(), agentFeedback(), checked(stamp(3))];
-    blocked(runWithResults(CLAIM, twoBlocks(sourceLines(30)), opts(repo)), 'code-reviewer');
-    blocked(runWithResults(CLAIM, twoBlocks(sourceLines(30, withCatch)), opts(repo)), 'code-reviewer, silent-failure-hunter');
+    blocked(runWithResults(CLAIM, twoBlocks(sourceLines(30)), opts(repo)), withTrim('code-reviewer'));
+    blocked(runWithResults(CLAIM, twoBlocks(sourceLines(30, withCatch)), opts(repo)), withTrim('code-reviewer, silent-failure-hunter'));
   });
 
   await t.test('a claim over 200 uncleared lines holds every Big member however many blocks came before, on the retry too, and so does a commit after the blocks; a reply that claims nothing passes', () => {
@@ -112,16 +112,16 @@ test('done-claim gate: review agents on worker writes, retries and commits', asy
     const written = writeOf(repo, 'impl.ts', sourceLines(30), stamp(1));
     const unrelated = feedbackOf('DONE-CLAIM WITHOUT EVIDENCE: the first line claims \'done\' but no test or runtime command ran this turn.');
     const retry = (reply, ...runs) => runWithResults(reply, runs, opts(repo, { stopHookActive: true }));
-    blocked(retry(CLAIM, written, unrelated, checked(stamp(3))), 'code-reviewer');
+    blocked(retry(CLAIM, written, unrelated, checked(stamp(3))), withTrim('code-reviewer'));
     quiet(retry('Findings are below.', written, unrelated, checked(stamp(3))));
-    blocked(retry('Findings are below.', written, unrelated, committed(stamp(3))), 'code-reviewer');
+    blocked(retry('Findings are below.', written, unrelated, committed(stamp(3))), withTrim('code-reviewer'));
   });
 
   await t.test('a dispatch before the last write does not clear a member; one after it does', () => {
     const repo = scratchRepo();
     const thirty = writeOf(repo, 'impl.ts', sourceLines(30), stamp(2));
-    blocked(runWithResults(CLAIM, [dispatchOf('code-reviewer', stamp(1)), thirty, checked(stamp(3))], opts(repo)), 'code-reviewer');
-    quiet(runWithResults(CLAIM, [writeOf(repo, 'impl.ts', sourceLines(30), stamp(1)), dispatchOf('code-reviewer', stamp(2)), checked(stamp(3))], opts(repo)));
+    blocked(runWithResults(CLAIM, [dispatchOf('code-reviewer', stamp(1)), thirty, checked(stamp(3))], opts(repo)), withTrim('code-reviewer'));
+    quiet(runWithResults(CLAIM, [writeOf(repo, 'impl.ts', sourceLines(30), stamp(1)), dispatchOf('code-reviewer', stamp(2)), ...trimRuns(stamp(2)), checked(stamp(3))], opts(repo)));
   });
 
   await t.test('a "Step N" claim stays exempt on the retry, a commit or a commit ask included; one that follows an agent block or ships is checked there', () => {
@@ -131,8 +131,8 @@ test('done-claim gate: review agents on worker writes, retries and commits', asy
     quiet(retry('Step 1 is done.', thirty, checked(stamp(3))));
     quiet(retry('Step 1 built and committed.', thirty, checked(stamp(3)), committed(stamp(4))));
     quiet(retry('Step 1 done.\nSay yes and I will commit.', thirty, checked(stamp(3))));
-    blocked(retry('Step 3 done.', thirty, checked(stamp(3)), agentFeedback()), 'code-reviewer');
-    blocked(retry('Step 1 is done.', thirty, checked(stamp(3)), shipped(stamp(4))), 'code-reviewer');
+    blocked(retry('Step 3 done.', thirty, checked(stamp(3)), agentFeedback()), withTrim('code-reviewer'));
+    blocked(retry('Step 1 is done.', thirty, checked(stamp(3)), shipped(stamp(4))), withTrim('code-reviewer'));
   });
 
   await t.test('a file name holding " required=none" does not empty the required list', () => {
@@ -234,7 +234,7 @@ test('done-claim gate: review agents on worker writes, retries and commits', asy
     const repo = scratchRepo();
     const planEdit = path.join(repo, 'docs', 'plans', 'p.md');
     const runs = [dispatchOf('general-purpose', stamp(1)), checked(stamp(3))];
-    blocked(runWithResults(CLAIM, runs, opts(repo, { editedFile: planEdit, transcriptPath: withWorker(repo, ['impl.ts', 30, stamp(2)]) })), 'code-reviewer');
+    blocked(runWithResults(CLAIM, runs, opts(repo, { editedFile: planEdit, transcriptPath: withWorker(repo, ['impl.ts', 30, stamp(2)]) })), withTrim('code-reviewer'));
     quiet(runWithResults(CLAIM, runs, opts(repo, { editedFile: planEdit, transcriptPath: withWorker(repo, ['impl.ts', 3, stamp(2)]) })));
   });
 });
