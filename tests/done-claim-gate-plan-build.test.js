@@ -42,6 +42,18 @@ test('done-claim gate: plan build', async (t) => {
     assert.match(stderr, /`<member>: not run — <reason>`/);
   });
 
+  await t.test('a typed harden over code written this session owes both members, with no `Pass:` line and no skip line accepted', () => {
+    const agent = { type: 'tool_use', id: 'adv', name: 'Agent', input: { subagent_type: 'adversarial-reviewer' } };
+    const skill = { type: 'tool_use', id: 'sec', name: 'Skill', input: { skill: 'security-review' } };
+    const reply = 'Harden is not needed: the hook flagged no high-risk path.\nsecurity-review: not run — low risk';
+    const asked = (opts) => runFull(reply, { prompt: 'wat about trim harden?', ...opts }).stderr;
+    assert.match(asked(), /HARDEN ASKED, NOT RUN: the prompt names harden, and adversarial-reviewer, security-review has not run/);
+    assert.match(asked({ reviews: [agent] }), /HARDEN ASKED, NOT RUN: the prompt names harden, and security-review has not run/);
+    assert.doesNotMatch(asked({ reviews: [agent, skill] }), /HARDEN ASKED/);
+    assert.doesNotMatch(asked({ editedFile: null }), /HARDEN ASKED/);
+    assert.doesNotMatch(runFull(reply, { prompt: 'wat about trim?' }).stderr, /HARDEN ASKED/);
+  });
+
   await t.test('talking about a verb is not announcing it: the prompt is never read, and `Pass:` must start a line', () => {
     assert.equal(run('Findings below.', { editedFile: null, prompt: 'run the battery' }), 0);
     assert.equal(run('The battery now accepts a model.', { editedFile: null, prompt: 'i want battery review to also accept model' }), 0);

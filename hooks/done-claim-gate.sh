@@ -50,8 +50,8 @@ def agent_edits(p):
     except OSError: pass
     return files
 def handback(origin):
-    global built,built_blind,hb_at
-    built=True; hb_at=len(cmds)
+    global built,built_blind,hb_at,code_written
+    built=True; hb_at=len(cmds); code_written=True; hardened.clear()
     files=agent_edits(agent_out.get(origin.get('from'),''))
     if files: edits.extend(files)
     else: built_blind=True
@@ -60,6 +60,8 @@ harness=os.path.expanduser('~/.claude/')
 reset(); report_ids=set(); commit_ids=set(); last_sha=None; base=None
 # Transcript-wide, never reset(): plan edits and their reviews span turns, and session_work must outlive the window so a later claim still owes the session's reviews.
 ev=0; plan_edits={}; plan_reviews=[]; errored_ids=set(); advisor_at=[]; learned=False; model=''; session_work=False
+# A typed `harden` owes both members over the code written since they last ran, whatever the risk rating or the reply's `Pass:` line.
+harden_asked=False; hardened=set(); code_written=False
 code=re.compile(r'\.(jsx?|tsx?|mjs|cjs|vue|svelte|css|scss|html|swift|kt|dart|sh|py)\b')
 commit_cmd=re.compile(r'\bgit(?:\s+(?:-[Cc]\s+\S+|--?\w[\w-]*(?:=\S+)?))*\s+commit\b')
 # The shipping commit deletes the repo plan file (plan-mode.md "The plan is the file"). `ship` reads that from the commits' own diffs; `plan_rm` is the fallback for a commit whose sha was not printed (`git commit -q`, piped output); a printed sha is read even when the command then errored.
@@ -78,7 +80,7 @@ for line in transcript:
         txt=c if isinstance(c,str) else ' '.join(b.get('text','') for b in c if isinstance(b,dict) and b.get('type')=='text')
         if '<command-name>/learn</command-name>' in txt: learned=True
         # isMeta = skill bodies, peer hand-backs and this hook's own feedback — not a new prompt, or they reset `ran` and re-trip on the verbs they quote.
-        if not report and txt.strip() and not txt.lstrip().startswith('<') and not r.get('isMeta') and not r.get('isCompactSummary'): reset(); base=None
+        if not report and txt.strip() and not txt.lstrip().startswith('<') and not r.get('isMeta') and not r.get('isCompactSummary'): reset(); base=None; harden_asked=bool(re.search(r'\bharden\b',txt,re.I)) and '<agent-message' not in txt
         if r.get('isMeta') and txt.lstrip().startswith('Stop hook feedback:') and 'REVIEW AGENTS NOT RUN' in txt: feedback_blocks+=1; feedback_cmds=len(cmds)
         if isinstance(c,str) and stop_msg.search(c): stopped=True
         if r.get('origin',{}).get('handback') and r['origin'].get('name')=='implementer': handback(r['origin'])
@@ -111,6 +113,8 @@ for line in transcript:
             if lens_ran(b)=='learn': learned=True
             if b.get('type')!='tool_use': continue
             tool_in=b.get('input',{})
+            if b.get('name') in ('Write','Edit','MultiEdit') and code.search(tool_in.get('file_path') or ''): code_written=True; hardened.clear()
+            if b.get('name') in ('Agent','Task','Skill') and lens_ran(b) in ('adversarial-reviewer','security-review'): hardened.add((lens_ran(b),b.get('id')))
             if b.get('name') in ('Agent','Task') or (b.get('name') in ('Write','Edit','MultiEdit') and code.search(tool_in.get('file_path') or '')): session_work=True
             if b.get('name') in ('Write','Edit'):
                 edited=b.get('input',{}).get('file_path','')
@@ -183,6 +187,9 @@ NAMED_VERBS={
     'harden':['adversarial-reviewer','security-review'],
     'trim':['delete-list','simplify','comment-analyzer','modern-ts-analyzer','shortcut-debt'],
 }
+unhardened=[m for m in NAMED_VERBS['harden'] if m not in {l for l,i in hardened if call_ok(i)}]
+if harden_asked and code_written and not report and unhardened:
+    problems.append(f"HARDEN ASKED, NOT RUN: the prompt names harden, and {', '.join(unhardened)} has not run since this session last wrote code. A typed harden runs `adversarial-reviewer` as an agent and `security-review` as a `Skill` call whatever the risk rating; a skip or not-run line does not count.")
 for verb,members in NAMED_VERBS.items():
     if not re.search(label_open+r'Pass'+label_close+verb+r'\b','\n'.join(texts),re.M|re.I): continue
     missing=[m for m in members if m not in ran and not re.search(label_open+re.escape(m)+label_close+r'not run[ \t]*[—–:-][ \t]*\S','\n'.join(texts),re.M)]
