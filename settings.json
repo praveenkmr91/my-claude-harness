@@ -154,6 +154,11 @@
           },
           {
             "type": "command",
+            "command": "bash $HOME/.claude/hooks/inject-plan-mode.sh UserPromptSubmit plan-review.md",
+            "timeout": 5
+          },
+          {
+            "type": "command",
             "command": "bash $HOME/.claude/hooks/inject-plan-mode.sh UserPromptSubmit plan-build.md",
             "timeout": 5
           }
@@ -222,6 +227,11 @@
           {
             "type": "command",
             "command": "bash $HOME/.claude/hooks/inject-plan-mode.sh PostToolUse",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "bash $HOME/.claude/hooks/inject-plan-mode.sh PostToolUse plan-review.md",
             "timeout": 5
           },
           {
@@ -516,6 +526,11 @@
           {
             "type": "command",
             "command": "bash $HOME/.claude/hooks/inject-plan-mode.sh PreToolUse",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "bash $HOME/.claude/hooks/inject-plan-mode.sh PreToolUse plan-review.md",
             "timeout": 5
           },
           {

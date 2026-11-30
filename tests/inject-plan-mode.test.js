@@ -114,12 +114,12 @@ test('inject-plan-mode hook', async (t) => {
     assert.equal(run('PreToolUse', planEdit(other, 'x.md'), NAMED_DOC), '', 'another session lost its flag');
   });
 
-  await t.test('each event group holds both plan docs', () => {
+  await t.test('each event group holds the three plan docs', () => {
     const groups = injectPlanModeGroups();
     assert.equal(groups.length, 3);
     for (const entries of groups) {
       const [{ event }] = entries;
-      assert.deepEqual(entries.map((e) => e.doc), [undefined, 'plan-build.md'], event);
+      assert.deepEqual(entries.map((e) => e.doc), [undefined, 'plan-review.md', 'plan-build.md'], event);
     }
   });
 

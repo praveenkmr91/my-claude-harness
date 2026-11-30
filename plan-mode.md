@@ -7,7 +7,7 @@
 - **Tier.** Plan gates scale with the plan: names match `review-routing.md` (Trivial / Small / Big), size bounded by the chunk rule below.
     - Trivial: no plan required by `CLAUDE.md` but written anyway, verify lines only lint, type check, tests → the Small gates once it asks for "implement".
     - Small: a plan `CLAUDE.md` requires, within the chunk rule's bounds, no new mechanism → one cold read and the advisor consult.
-    - Big: a new mechanism (hook, rule doc, agent file, dep, layer, boundary, async state table), shared state, public API, money path → every gate in Draft and in Review (`plan-build.md`).
+    - Big: a new mechanism (hook, rule doc, agent file, dep, layer, boundary, async state table), shared state, public API, money path → every gate in Draft and in Review (`plan-review.md`).
     - A plan the chunk rule splits is tiered per chunk, on that chunk's own content: a chunk with none of the Big triggers is Small, whatever the plan's size.
     - Forced-failure live runs cover the ticket's worked example and the paths the chunk's diff changes; a condition a reviewer reads in a few lines gets no forced run.
     - Plan tiers set plan gates only; handing the build to another session changes no tier. A fold that adds or removes a mechanism re-reads the tier, down as well as up: a chunk that ends as rule text or config owes the Small gates.
@@ -25,4 +25,4 @@
     - Cited lines are re-read after a compaction, since summary line numbers are stale.
 - **Size cap → chunks.** Over 4 steps, or over 15 files carrying a designed change (a mechanical sweep `tsc` enumerates does not count), splits into chunks that each ship green alone: own verify and own approval, each landing as its own commit (`committing.md`). Only the first chunk is detailed and reviewed; later chunks stay a draft (a `(draft)` heading, criteria and files, no line cites or verify lines), detailed and verified once the previous chunk lands. A change that cannot go below the cap (an atomic dependency flip) ships as one chunk, its call sites and spec expectations taken from a `tsc` / vitest spike (`committing-worktrees.md` owns where the spike runs and what the plan cites). A plan too big for one review pass is too big.
 
-Review, approval and build rules: `~/.claude/plan-build.md`, injected with this file.
+Review rules: `~/.claude/plan-review.md`; approval and build rules: `~/.claude/plan-build.md`. Both are injected with this file.
