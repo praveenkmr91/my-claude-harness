@@ -1,4 +1,4 @@
-# Hook JSON on stdin (it may also carry review_base, the sha before a builder step, and review_scope=report for a REPORT, both set by done-claim-gate.sh), <review-joins> line out. done-claim-gate.sh parses verb=, lenses=, required= (matched as `code-added=<n> required=`) and owed-files= — keep those keys.
+# Hook JSON on stdin (it may also carry review_base, the sha before a builder step, review_scope=report for a REPORT and review_harden=typed when the prompt names harden, all set by done-claim-gate.sh), <review-joins> line out. done-claim-gate.sh parses verb=, lenses=, required= (matched as `code-added=<n> required=`) and owed-files= — keep those keys.
 # required= is the only clearing path: a write to a code file outside TEST_FILE_ANY, in the session's repo or any other git repo, is cleared for a member by a finished, non-errored main-thread run of that member started after the write and shown the file; every run up to this call counts. code-reviewer is owed at 20+ uncleared lines, silent-failure-hunter and type-design-analyzer at 20+ when their own uncleared web text holds their signal, and those two plus placement-analyzer and adversarial-reviewer when the 20+ reach 200 or a path is high-risk; security-review is owed at 20+ lines only with a high-risk path. reuse-analyzer and comment-analyzer are owed at 20+ on their own signal alone, never by size. The trim members are owed at 20+ lines too: delete-list and simplify always, modern-ts-analyzer at 20+ web lines, shortcut-debt when the uncleared web text holds a `shortcut:` marker; once one of the first three has cleared 20 lines it is owed again only at 50 lines written after its last run. security-review, delete-list, simplify and shortcut-debt run as main-thread Skill calls, the rest as agents. review_scope=report lists only the members the Big rule owes. owed-files= names each owed member's uncleared files, as `member,member:file,file` entries joined by `;`.
 import functools
 import glob
@@ -315,7 +315,8 @@ def scan_transcript(top, main):
                 if member == 'modern-ts-analyzer' and not WEB_FILE.search(rel):
                     continue
                 if cleared(ts, repo, rel, spelled, runs[member]):
-                    reviewed[member] += written
+                    # A file gone from disk clears unchecked, so it is no proof the member reviewed anything.
+                    reviewed[member] += written if os.path.exists(repo + '/' + rel) else 0
                     continue
                 if ts <= last_run[member]:
                     unseen.add(member)
@@ -390,7 +391,10 @@ def big_owed(member_paths):
     return member_lines >= 20 and (member_lines >= 200 or risky_paths(member_paths))
 
 
-def member_owed(member, paths, text, report_scope):
+def member_owed(member, paths, text, report_scope, harden_asked):
+    # A typed harden owes both members over any uncleared line, whatever the size or risk.
+    if harden_asked and member in ('adversarial-reviewer', 'security-review'):
+        return bool(paths)
     if sum(paths.values()) < 20:
         return False
     if member in ('code-reviewer', 'delete-list', 'simplify', 'modern-ts-analyzer'):
@@ -403,13 +407,13 @@ def member_owed(member, paths, text, report_scope):
     return signalled if member in SIGNAL_MEMBERS else big_owed(paths) or signalled
 
 
-def owed_summary(member_lines, member_texts, report_scope, session_repo):
+def owed_summary(member_lines, member_texts, report_scope, session_repo, harden_asked):
     # A member's signal is read from the text of the files it still owes, so a file dropped from its lines takes its text along.
     def owed_text(member):
         written = member_texts.get(member, {})
         return '\n'.join(text for key in member_lines.get(member, {}) for text in written.get(key, []))
 
-    owed = [member for member in OWED_MEMBERS if member_owed(member, member_lines.get(member, {}), owed_text(member), report_scope)]
+    owed = [member for member in OWED_MEMBERS if member_owed(member, member_lines.get(member, {}), owed_text(member), report_scope, harden_asked)]
     # Members that owe the same files share one entry: a full path per member would push the routing hook's output past the 10,000 characters a hook may print.
     members_by_files = {}
     for member in owed:
@@ -480,6 +484,7 @@ def classify(payload):
     prompt = field(payload, 'prompt')
     base = field(payload, 'review_base')
     report_scope = field(payload, 'review_scope') == 'report'
+    harden_asked = field(payload, 'review_harden') == 'typed'
     effort = effort_level(prompt)
     no_scope = '<review-joins effort=%s>' % effort if effort else None
 
@@ -535,7 +540,7 @@ def classify(payload):
                 required = None
             edited = chomp(scanned)
         if required is not None:
-            required, entries = owed_summary(member_lines, member_texts, report_scope, session_repo)
+            required, entries = owed_summary(member_lines, member_texts, report_scope, session_repo, harden_asked)
             code_added = sum(member_lines.get('code-reviewer', {}).values())
         # A session started outside any repo has no diff to read, but its writes into a repo still owe their reviews.
         if top is None:
@@ -647,7 +652,7 @@ def classify(payload):
         # A review_base window can hold earlier uncleared code, so only the session-scope diff clears, and it clears the session repo's lines alone: it says nothing about a write in another repo.
         if not base_window and required is not None:
             elsewhere = {member: {key: count for key, count in paths.items() if key[0] != session_repo} for member, paths in member_lines.items()}
-            required, entries = owed_summary(elsewhere, member_texts, report_scope, session_repo)
+            required, entries = owed_summary(elsewhere, member_texts, report_scope, session_repo, harden_asked)
 
     return '<review-joins verb=%s lenses=%s react=%s high-risk=%s bulk=%s code-added=%d%s added=%d new-files=%d%s%s%s>' % (
         verb, ','.join(lenses), react, risk or 'none', bulk, code_added, ' required=%s' % required if required is not None else '', added, new_files,

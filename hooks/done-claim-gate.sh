@@ -51,7 +51,7 @@ def agent_edits(p):
     return files
 def handback(origin):
     global built,built_blind,hb_at
-    built=True; hb_at=len(cmds); code_writes.append((ev,None))
+    built=True; hb_at=len(cmds)
     files=agent_edits(agent_out.get(origin.get('from'),''))
     if files: edits.extend(files)
     else: built_blind=True
@@ -60,9 +60,9 @@ harness=os.path.expanduser('~/.claude/')
 reset(); report_ids=set(); commit_ids=set(); last_sha=None; base=None
 # Transcript-wide, never reset(): plan edits and their reviews span turns, and session_work must outlive the window so a later claim still owes the session's reviews.
 ev=0; plan_edits={}; plan_reviews=[]; errored_ids=set(); advisor_at=[]; learned=False; model=''; session_work=False
-# A typed `harden` owes both members over the code written since they last ran, whatever the risk rating or the reply's `Pass:` line.
+# A typed `harden` is passed to review-classify.py, which then owes both members over every uncleared line, whatever the risk rating or the reply's `Pass:` line.
 HARDEN=['adversarial-reviewer','security-review']
-harden_asked=False; harden_runs=[]; code_writes=[]
+harden_asked=False
 code=re.compile(r'\.(jsx?|tsx?|mjs|cjs|vue|svelte|css|scss|html|swift|kt|dart|sh|py)\b')
 commit_cmd=re.compile(r'\bgit(?:\s+(?:-[Cc]\s+\S+|--?\w[\w-]*(?:=\S+)?))*\s+commit\b')
 # The shipping commit deletes the repo plan file (plan-mode.md "The plan is the file"). `ship` reads that from the commits' own diffs; `plan_rm` is the fallback for a commit whose sha was not printed (`git commit -q`, piped output); a printed sha is read even when the command then errored.
@@ -118,8 +118,6 @@ for line in transcript:
             if b.get('type')!='tool_use': continue
             tool_in=b.get('input',{})
             wrote_code=b.get('name') in ('Write','Edit','MultiEdit') and code.search(tool_in.get('file_path') or '')
-            if wrote_code: code_writes.append((ev,b.get('id')))
-            if b.get('name') in ('Agent','Task','Skill') and lens_ran(b) in HARDEN: harden_runs.append((ev,lens_ran(b),b.get('id')))
             if b.get('name') in ('Agent','Task') or wrote_code: session_work=True
             if b.get('name') in ('Write','Edit'):
                 edited=b.get('input',{}).get('file_path','')
@@ -158,6 +156,7 @@ def classify(report_scope=False):
         payload=dict(inp)
         if base and code_turn: payload['review_base']=base
         if report_scope: payload['review_scope']='report'
+        if harden_asked: payload['review_harden']='typed'
         # Under the 10s Stop-hook timeout in settings.json; a killed hook blocks nothing.
         try:
             res=subprocess.run(['python3',os.path.expanduser('~/.claude/hooks/review-classify.py')],input=json.dumps(payload),cwd=cwd,capture_output=True,text=True,timeout=6)
@@ -192,11 +191,6 @@ NAMED_VERBS={
     'harden':HARDEN,
     'trim':['delete-list','simplify','comment-analyzer','modern-ts-analyzer','shortcut-debt'],
 }
-# Read after the loop, off the transcript-wide errored_ids: a blocked or failed write is no code written, and an errored run is no run, in whichever turn it sat.
-last_write=max((at for at,i in code_writes if i not in errored_ids),default=None)
-unhardened=[] if last_write is None else [m for m in HARDEN if not any(l==m and at>last_write and i not in errored_ids for at,l,i in harden_runs)]
-if harden_asked and not report and unhardened:
-    problems.append(f"HARDEN ASKED, NOT RUN: the prompt names harden, and {', '.join(unhardened)} has not run since this session last wrote code. A typed harden runs `adversarial-reviewer` as an agent and `security-review` as a `Skill` call whatever the risk rating; a skip or not-run line does not count.")
 for verb,members in NAMED_VERBS.items():
     if not re.search(label_open+r'Pass'+label_close+verb+r'\b','\n'.join(texts),re.M|re.I): continue
     missing=[m for m in members if m not in ran and not re.search(label_open+re.escape(m)+label_close+r'not run[ \t]*[—–:-][ \t]*\S','\n'.join(texts),re.M)]
@@ -263,6 +257,11 @@ claim=next((m for clause in re.findall(r'[^.!?;:—]+[.!?;:—]?',first) if (m:=
 step_claim=re.match(r'\W*step\s+\d+\b',first,re.I)
 step_turn=bool(step_claim) and not ship
 stop_exempt=window_report and stop_window and not report and not code_turn
+# Blocks a reply that claims nothing, once: a claim or commit is held by the owed list below, which carries the harden members on every retry.
+if harden_asked and not report and not inp.get('stop_hook_active'):
+    _,_,required,owed_files=classify()
+    unhardened=[m for m in HARDEN if m in required.split(',')]
+    if unhardened: problems.append(f"HARDEN ASKED, NOT RUN: the prompt names harden, and {', '.join(unhardened)} has not finished a run over the code this session wrote. A typed harden runs `adversarial-reviewer` as an agent and `security-review` as a `Skill` call whatever the risk rating; a skip or not-run line does not count.\n"+'\n'.join(unshown_line(m,owed_files[m]) for m in unhardened if m in owed_files))
 if inp.get('stop_hook_active') and not report:
     # A step claim is exempt here only as it was on the first run: once an agent block is in the window, rewording to "Step N" must not pass.
     step_exempt=bool(step_claim) and not (ship or feedback_blocks)

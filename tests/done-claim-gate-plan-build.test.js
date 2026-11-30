@@ -46,23 +46,23 @@ test('done-claim gate: plan build', async (t) => {
     const agent = { type: 'tool_use', id: 'adv', name: 'Agent', input: { subagent_type: 'adversarial-reviewer' } };
     const skill = { type: 'tool_use', id: 'sec', name: 'Skill', input: { skill: 'security-review' } };
     const reply = 'Harden is not needed: the hook flagged no high-risk path.\nsecurity-review: not run — low risk';
-    const asked = (opts) => runFull(reply, { prompt: 'wat about trim harden?', ...opts }).stderr;
-    assert.match(asked(), /HARDEN ASKED, NOT RUN: the prompt names harden, and adversarial-reviewer, security-review has not run/);
-    assert.match(asked({ reviews: [agent] }), /HARDEN ASKED, NOT RUN: the prompt names harden, and security-review has not run/);
+    // Five lines: under every size floor, so only the typed word owes the members.
+    const fiveLines = { editedFile: null, cwd: scratchRepo(), written: 5 };
+    const asked = (opts) => runFull(reply, { prompt: 'wat about trim harden?', ...fiveLines, ...opts }).stderr;
+    assert.match(asked(), /HARDEN ASKED, NOT RUN: the prompt names harden, and adversarial-reviewer, security-review has not finished a run/);
+    assert.match(asked({ reviews: [agent] }), /HARDEN ASKED, NOT RUN: the prompt names harden, and security-review has not finished a run/);
     assert.doesNotMatch(asked({ reviews: [agent, skill] }), /HARDEN ASKED/);
-    assert.doesNotMatch(asked({ editedFile: null }), /HARDEN ASKED/);
-    assert.doesNotMatch(runFull(reply, { prompt: 'wat about trim?' }).stderr, /HARDEN ASKED/);
+    assert.doesNotMatch(asked({ written: 0 }), /HARDEN ASKED/);
+    assert.doesNotMatch(asked({ prompt: 'wat about trim?' }), /HARDEN ASKED/);
+    assert.doesNotMatch(asked({ stopHookActive: true }), /HARDEN ASKED/, 'a reply that claims nothing is blocked once');
 
     const queued = { type: 'attachment', attachment: { type: 'queued_command', commandMode: 'prompt', prompt: 'trim harden' } };
-    assert.match(runFull(reply, { handback: queued }).stderr, /HARDEN ASKED/, 'a prompt typed mid-turn');
-    assert.doesNotMatch(runFull(reply, { handback: { ...queued, attachment: { ...queued.attachment, prompt: 'trim' } } }).stderr, /HARDEN ASKED/);
+    assert.match(asked({ prompt: 'go', handback: queued }), /HARDEN ASKED/, 'a prompt typed mid-turn');
+    assert.doesNotMatch(asked({ prompt: 'go', handback: { ...queued, attachment: { ...queued.attachment, prompt: 'trim' } } }), /HARDEN ASKED/);
 
-    const results = (...blocks) => ({ record: { type: 'user', message: { content: blocks } } });
-    const failed = (id) => ({ type: 'tool_result', tool_use_id: id, is_error: true, content: 'failed' });
-    const ok = (id) => ({ type: 'tool_result', tool_use_id: id, content: 'ok' });
-    const erroredRun = runWithResults(reply, [{ blocks: [agent, skill] }, results(ok('adv'), failed('sec')), { prompt: 'harden it' }]).stderr;
-    assert.match(erroredRun, /the prompt names harden, and security-review has not run/, 'a run that errored in an earlier turn');
-    assert.doesNotMatch(runWithResults(reply, [results(failed('edit')), { prompt: 'harden the plan' }]).stderr, /HARDEN ASKED/, 'a blocked write is no code written');
+    const claim = runFull('Done: hardened the refresh path.', { prompt: 'harden it', ...fiveLines, stopHookActive: true });
+    assert.equal(claim.status, 2, 'a claim is held on every retry');
+    assert.match(claim.stderr, /REVIEW AGENTS NOT RUN for adversarial-reviewer, security-review/);
   });
 
   await t.test('talking about a verb is not announcing it: the prompt is never read, and `Pass:` must start a line', () => {
