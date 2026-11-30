@@ -156,7 +156,7 @@ def classify(report_scope=False):
         payload=dict(inp)
         if base and code_turn: payload['review_base']=base
         if report_scope: payload['review_scope']='report'
-        if harden_asked: payload['review_harden']='typed'
+        if harden_asked and not report: payload['review_harden']='typed'
         # Under the 10s Stop-hook timeout in settings.json; a killed hook blocks nothing.
         try:
             res=subprocess.run(['python3',os.path.expanduser('~/.claude/hooks/review-classify.py')],input=json.dumps(payload),cwd=cwd,capture_output=True,text=True,timeout=6)

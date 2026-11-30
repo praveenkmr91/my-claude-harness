@@ -60,6 +60,9 @@ test('done-claim gate: plan build', async (t) => {
     assert.match(asked({ prompt: 'go', handback: queued }), /HARDEN ASKED/, 'a prompt typed mid-turn');
     assert.doesNotMatch(asked({ prompt: 'go', handback: { ...queued, attachment: { ...queued.attachment, prompt: 'trim' } } }), /HARDEN ASKED/);
 
+    const report = runFull(`[REPORT demo step 1] Step 1 renamed.\n${LENS_SKIPS}\n${RAW_OUTPUT}`, { ...fiveLines, send: true, lint: false, handback: queued });
+    assert.doesNotMatch(report.stderr, /adversarial-reviewer|security-review/, 'a REPORT send owes no harden member');
+
     const claim = runFull('Done: hardened the refresh path.', { prompt: 'harden it', ...fiveLines, stopHookActive: true });
     assert.equal(claim.status, 2, 'a claim is held on every retry');
     assert.match(claim.stderr, /REVIEW AGENTS NOT RUN for adversarial-reviewer, security-review/);
