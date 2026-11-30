@@ -1,5 +1,5 @@
-# Hook JSON on stdin (it may also carry review_base, the sha before a builder step, review_scope=report for a REPORT and review_harden=typed when the prompt names harden, all set by done-claim-gate.sh), <review-joins> line out. done-claim-gate.sh parses verb=, lenses=, required= (matched as `code-added=<n> required=`) and owed-files= — keep those keys.
-# required= is the only clearing path: a write to a code file outside TEST_FILE_ANY, in the session's repo or any other git repo, is cleared for a member by a finished, non-errored main-thread run of that member started after the write and shown the file; every run up to this call counts. code-reviewer is owed at 20+ uncleared lines, silent-failure-hunter and type-design-analyzer at 20+ when their own uncleared web text holds their signal, and those two plus placement-analyzer and adversarial-reviewer when the 20+ reach 200 or a path is high-risk; security-review is owed at 20+ lines only with a high-risk path. reuse-analyzer and comment-analyzer are owed at 20+ on their own signal alone, never by size. The trim members are owed at 20+ lines too: delete-list and simplify always, modern-ts-analyzer at 20+ web lines, shortcut-debt when the uncleared web text holds a `shortcut:` marker; once one of the first three has cleared 20 lines it is owed again only at 50 lines written after its last run. security-review, delete-list, simplify and shortcut-debt run as main-thread Skill calls, the rest as agents. review_scope=report lists only the members the Big rule owes. owed-files= names each owed member's uncleared files, as `member,member:file,file` entries joined by `;`.
+# Hook JSON on stdin (it may also carry review_base, the sha before a builder step, review_scope=report for a REPORT and review_harden=typed when the prompt names harden, all set by done-claim-gate.sh), <review-joins> line out. done-claim-gate.sh parses verb=, lenses=, required= (matched as `code-added=<n> required=`) and owed-files= — keep those keys. first-run= (after required= and effort=) lists the required members that have never finished a run; enforce-subagent-model.sh reads it.
+# required= is the only clearing path: a write to a code file outside TEST_FILE_ANY, in the session's repo or any other git repo, is cleared for a member by a finished, non-errored main-thread run of that member started after the write and shown the file; every run up to this call counts. code-reviewer is owed at 20+ uncleared lines, silent-failure-hunter and type-design-analyzer at 20+ when their own uncleared web text holds their signal, and those two plus placement-analyzer and adversarial-reviewer when the 20+ reach 200 or a path is high-risk; security-review is owed at 20+ lines only with a high-risk path. reuse-analyzer and comment-analyzer are owed at 20+ on their own signal alone, never by size. The trim members are owed at 20+ lines too: delete-list and simplify always, modern-ts-analyzer at 20+ web lines, shortcut-debt when the uncleared web text holds a `shortcut:` marker; once one of the first three has cleared 20 lines it is owed again only at 50 lines written after its last run. security-review, delete-list, simplify and shortcut-debt run as main-thread Skill calls, the rest as agents; simplify counts as run only once four general-purpose agents started after its Skill call have finished. review_scope=report lists only the members the Big rule owes. owed-files= names each owed member's uncleared files, as `member,member:file,file` entries joined by `;`.
 import functools
 import glob
 import json
@@ -64,6 +64,7 @@ TRIM_MEMBERS = ('delete-list', 'simplify', 'modern-ts-analyzer', 'shortcut-debt'
 RERUN_FLOOR_MEMBERS = ('delete-list', 'simplify', 'modern-ts-analyzer')
 OWED_MEMBERS = ('code-reviewer',) + BIG_MEMBERS + SIGNAL_MEMBERS + TRIM_MEMBERS
 SKILL_MEMBERS = ('security-review', 'delete-list', 'simplify', 'shortcut-debt')
+SIMPLIFY_AGENTS = 4
 
 
 def run(program, *args):
@@ -150,6 +151,10 @@ def scan_transcript(top, main):
         kind = ((inp.get('skill') if by_skill else inp.get('subagent_type')) or '').rsplit(':', 1)[-1]
         return kind if name in ('Agent', 'Task', 'Skill') and kind in (SKILL_MEMBERS if by_skill else agent_members) else ''
 
+    # The agents a /simplify run fans out to, tracked like members so their results and notices are found by call id.
+    def general_agent(name, inp):
+        return name in ('Agent', 'Task') and inp.get('subagent_type') == 'general-purpose'
+
     since = ''
     calls = []
     failed = set()
@@ -210,19 +215,26 @@ def scan_transcript(top, main):
                                 if BACKGROUND_NOTE in text:
                                     background.add(call_id)
                     elif rec.get('type') == 'assistant' and block.get('type') == 'tool_use':
-                        calls.append((rec.get('timestamp') or '', block.get('name'), block.get('input') or {}, block.get('id'), is_main))
-                        if is_main and member_of(block.get('name'), block.get('input') or {}):
+                        name, inp = block.get('name'), block.get('input') or {}
+                        calls.append((rec.get('timestamp') or '', name, inp, block.get('id'), is_main))
+                        if is_main and (member_of(name, inp) or general_agent(name, inp)):
                             reviewers.add(block.get('id'))
-                            if block['input'].get('run_in_background') is True:
+                            if inp.get('run_in_background') is True:
                                 background.add(block.get('id'))
                         if is_main and block.get('name') == 'SendMessage':
                             origin = next((original for original, agent_id in agent_ids.items() if original in reviewers and agent_id == (block.get('input') or {}).get('to')), None)
                             if origin:
                                 resumed[block.get('id')] = origin
+    def finished(call_id):
+        return call_id in answered and call_id not in failed and (call_id not in background or call_id in completed)
+
     runs = {member: [] for member in OWED_MEMBERS}
+    workers = [ts for ts, name, inp, call_id, is_main in calls if is_main and general_agent(name, inp) and finished(call_id)]
     for ts, name, inp, call_id, is_main in calls:
         member = member_of(name, inp) if is_main else ''
-        if member and call_id in answered and call_id not in failed and (call_id not in background or call_id in completed):
+        if member and finished(call_id):
+            if member == 'simplify' and sum(1 for started in workers if started >= ts) < SIMPLIFY_AGENTS:
+                continue
             runs[member].append((ts, call_id))
 
     # What the reviewer was shown: its own replies and tool results. The brief, its copies in api-request-blob
@@ -327,7 +339,7 @@ def scan_transcript(top, main):
     for member in RERUN_FLOOR_MEMBERS:
         if reviewed[member] >= 20 and member not in unseen and sum(lines[member].values()) < 50:
             lines[member], texts[member] = {}, {}
-    return str(since), '\n'.join(edited), lines, texts, restyled
+    return str(since), '\n'.join(edited), lines, texts, restyled, {member for member, points in runs.items() if points}
 
 
 def log_since(since, flags, pathspec):
@@ -512,12 +524,18 @@ def classify(payload):
     required = 'none'
     entries = []
     code_added = 0
+    ran = set()
+
+    # The keys both output forms end with; read at print time, since the comment-only branch recomputes required.
+    def closing_keys():
+        fresh = [] if required in (None, 'none') else [member for member in required.split(',') if member not in ran]
+        return '%s%s%s' % (' effort=%s' % effort if effort else '', ' first-run=%s' % ','.join(fresh) if fresh else '', ' owed-files=%s' % ';'.join(entries) if entries else '')
 
     # No git scope, but a scanned transcript still owes its reviews.
     def without_scope():
         if not scanned_ok:
             return no_scope
-        return '<review-joins code-added=%d required=%s%s%s>' % (code_added, required, ' effort=%s' % effort if effort else '', ' owed-files=%s' % ';'.join(entries) if entries else '')
+        return '<review-joins code-added=%d required=%s%s>' % (code_added, required, closing_keys())
 
     if pr_diff:
         names = []
@@ -532,11 +550,11 @@ def classify(payload):
         session_repo = os.path.realpath(top) if top else None
         if transcript and os.access(transcript, os.R_OK):
             try:
-                since, scanned, member_lines, member_texts, restyled = scan_transcript(top, transcript)
+                since, scanned, member_lines, member_texts, restyled, ran = scan_transcript(top, transcript)
                 scanned_ok = True
             except Exception as error:
                 print('review-classify scan failed: %r' % error, file=sys.stderr)
-                since, scanned, member_lines, member_texts, restyled = '', '', {}, {}, None
+                since, scanned, member_lines, member_texts, restyled, ran = '', '', {}, {}, None, set()
                 required = None
             edited = chomp(scanned)
         if required is not None:
@@ -654,11 +672,10 @@ def classify(payload):
             elsewhere = {member: {key: count for key, count in paths.items() if key[0] != session_repo} for member, paths in member_lines.items()}
             required, entries = owed_summary(elsewhere, member_texts, report_scope, session_repo, harden_asked)
 
-    return '<review-joins verb=%s lenses=%s react=%s high-risk=%s bulk=%s code-added=%d%s added=%d new-files=%d%s%s%s>' % (
+    return '<review-joins verb=%s lenses=%s react=%s high-risk=%s bulk=%s code-added=%d%s added=%d new-files=%d%s%s>' % (
         verb, ','.join(lenses), react, risk or 'none', bulk, code_added, ' required=%s' % required if required is not None else '', added, new_files,
         ' pr=%s' % (pr or 'current') if pr_diff else '',
-        ' effort=%s' % effort if effort else '',
-        ' owed-files=%s' % ';'.join(entries) if entries else '')
+        closing_keys())
 
 
 try:

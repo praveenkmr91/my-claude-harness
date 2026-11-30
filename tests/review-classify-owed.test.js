@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const {
   stamp, sourceLines, withCatch, toolCall, writeOf, resultOf, classifyTranscript,
-  written, plainRun, linkedRun, attachment, reviewer, required, owedFor, four, trim, withTrim, trimRuns, trimReviewer, bigFive, bigFiveWithout,
+  written, plainRun, linkedRun, attachment, reviewer, required, owedFor, four, trim, withTrim, simplifyWorkers, trimRuns, trimReviewer, bigFive, bigFiveWithout,
 } = require('./helpers/review-classify');
 
 test('review-classify owed files and background runs', async (t) => {
@@ -291,7 +291,7 @@ test('review-classify owed files and background runs', async (t) => {
   const allRuns = (members, shown = ['impl.ts']) => ({
     main: (repo) => [
       writeOf(path.join(repo, 'impl.ts'), sourceLines(250), { at: stamp(1) }),
-      ...members.flatMap((member, i) => linkedRun(member, { id: `run${i}`, agent: `r${i}`, at: 2 })),
+      ...members.flatMap((member, i) => [...linkedRun(member, { id: `run${i}`, agent: `r${i}`, at: 2 }), ...(member === 'simplify' ? simplifyWorkers({ at: 2 }) : [])]),
     ],
     agents: Object.assign({}, ...members.map((member, i) => reviewer(typeof shown === 'function' ? shown(member) : shown, { agent: `r${i}` }))),
   });

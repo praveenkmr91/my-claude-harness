@@ -92,8 +92,11 @@ function payload({ subagentType, model, prompt = 'x', transcriptPath, agentId, e
   return obj;
 }
 
-function verdict(payloadObj) {
-  const out = execFileSync('bash', [HOOK_PATH], { input: JSON.stringify(payloadObj), encoding: 'utf8' }).trim();
+// Under the pre-commit hook git exports GIT_INDEX_FILE etc.; inherited, they point a scratch repo at ~/.claude's index.
+const gitFreeEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+
+function verdict(payloadObj, cwd) {
+  const out = execFileSync('bash', [HOOK_PATH], { input: JSON.stringify(payloadObj), encoding: 'utf8', ...(cwd && { cwd, env: gitFreeEnv }) }).trim();
   if (out === '') return 'inherit';
   const parsed = JSON.parse(out);
   const decision = parsed.hookSpecificOutput.permissionDecision;
@@ -102,8 +105,8 @@ function verdict(payloadObj) {
   throw new Error(`unexpected permissionDecision: ${decision}`);
 }
 
-function denyReason(payloadObj) {
-  const out = execFileSync('bash', [HOOK_PATH], { input: JSON.stringify(payloadObj), encoding: 'utf8' }).trim();
+function denyReason(payloadObj, cwd) {
+  const out = execFileSync('bash', [HOOK_PATH], { input: JSON.stringify(payloadObj), encoding: 'utf8', ...(cwd && { cwd, env: gitFreeEnv }) }).trim();
   return out === '' ? '' : JSON.parse(out).hookSpecificOutput.permissionDecisionReason ?? '';
 }
 
@@ -522,5 +525,74 @@ test.describe('subagent tier hook', () => {
       verdict(payload({ subagentType: 'reuse-analyzer', model: 'fable', transcriptPath: transcripts.fableBatteryWasFine })),
       'deny',
     );
+  });
+
+  test.describe('an owed member\'s first run', () => {
+    const repo = fs.realpathSync(fs.mkdtempSync(path.join(tmpDir, 'repo-')));
+    execFileSync('git', ['init', '-q'], { cwd: repo, env: gitFreeEnv });
+    const source = Array.from({ length: 30 }, (_, i) => `export const v${i} = ${i};`).join('\n') + '\n';
+    const at = (seconds) => new Date(Date.UTC(2099, 0, 1, 0, 0, seconds)).toISOString();
+    const assistant = (seconds, block) => ({ type: 'assistant', timestamp: at(seconds), message: { model: 'claude-opus-5', content: [block] } });
+    const result = (seconds, id, isError) => ({ type: 'user', timestamp: at(seconds), message: { content: [{ type: 'tool_result', tool_use_id: id, ...(isError && { is_error: true }), content: 'out' }] } });
+    const write = (seconds) => assistant(seconds, { type: 'tool_use', id: `write-${seconds}`, name: 'Write', input: { file_path: path.join(repo, 'impl.ts'), content: source } });
+    const review = (seconds, id) => assistant(seconds, { type: 'tool_use', id, name: 'Agent', input: { subagent_type: 'code-reviewer', prompt: 'review', effort: 'high' } });
+    const transcriptOf = (name, records) => {
+      const file = path.join(tmpDir, `${name}.jsonl`);
+      fs.writeFileSync(file, records.map((record) => JSON.stringify(record)).join('\n'));
+      return file;
+    };
+    const neverRan = transcriptOf('owed-never-ran', [write(1)]);
+    const ranThenOwed = transcriptOf('owed-ran-before', [write(1), review(2, 'cr'), result(2, 'cr'), write(3)]);
+    const errored = transcriptOf('owed-errored-dispatch', [write(1), review(2, 'cr'), result(2, 'cr', true)]);
+    const dispatch = (extra) => payload({ subagentType: 'pr-review-toolkit:code-reviewer', transcriptPath: neverRan, effort: 'low', ...extra });
+
+    test('low effort -> deny naming the member and the high-effort rule', () => {
+      const reason = denyReason(dispatch(), repo);
+      assert.match(reason, /"code-reviewer" is owed and has not finished a run on this work/);
+      assert.match(reason, /first run goes at effort: high/);
+      assert.doesNotMatch(reason, /tier-override/);
+    });
+
+    test('low effort when the last typed turn states low effort -> still denied', () => {
+      const typedLow = transcriptOf('owed-typed-low', [{ type: 'user', message: { content: 'review this at low effort' } }, write(1)]);
+      assert.equal(verdict(dispatch({ transcriptPath: typedLow }), repo), 'deny');
+    });
+
+    test('medium effort -> deny', () => {
+      assert.equal(verdict(dispatch({ effort: 'medium' }), repo), 'deny');
+    });
+
+    test('high effort -> not denied', () => {
+      assert.equal(verdict(dispatch({ effort: 'high' }), repo), 'inherit');
+    });
+
+    test('low effort with a tier-override tag -> not denied', () => {
+      assert.equal(verdict(dispatch({ prompt: '[tier-override: probe] review' }), repo), 'inherit');
+    });
+
+    test('low effort from a subagent -> not denied', () => {
+      assert.equal(verdict(dispatch({ agentId: 'a1' }), repo), 'inherit');
+    });
+
+    test('low effort for a member that is not owed -> not denied', () => {
+      assert.equal(verdict(dispatch({ subagentType: 'reuse-analyzer' }), repo), 'inherit');
+    });
+
+    test('low effort when a finished run exists and the member is owed again -> not denied', () => {
+      assert.equal(verdict(dispatch({ transcriptPath: ranThenOwed }), repo), 'inherit');
+    });
+
+    test('low effort after an earlier dispatch that errored -> deny', () => {
+      assert.equal(verdict(dispatch({ transcriptPath: errored }), repo), 'deny');
+    });
+
+    test('low effort with a missing or unnamed transcript -> not denied', () => {
+      assert.equal(verdict(dispatch({ transcriptPath: UNREADABLE_TRANSCRIPT }), repo), 'inherit');
+      assert.equal(verdict(dispatch({ transcriptPath: '' }), repo), 'inherit');
+    });
+
+    test('low effort with an empty transcript -> not denied', () => {
+      assert.equal(verdict(dispatch({ transcriptPath: transcriptOf('owed-empty', []) }), repo), 'inherit');
+    });
   });
 });

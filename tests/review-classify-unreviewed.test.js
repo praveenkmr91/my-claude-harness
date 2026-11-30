@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   tmpDir, stamp, sourceLines, withCatch, toolCall, writeOf, editOf, dispatchOf, resultOf, classifyTranscript,
-  written, plainRun, linkedRun, reviewer, required, owedFor, four, trim, withTrim, trimRuns, trimReviewer, bigFive, bigSix, bigFiveWithout,
+  written, plainRun, linkedRun, reviewer, required, owedFor, four, trim, withTrim, simplifyWorkers, trimRuns, trimReviewer, bigFive, bigSix, bigFiveWithout,
 } = require('./helpers/review-classify');
 
 test('review-classify unreviewed source lines', async (t) => {
@@ -335,7 +335,7 @@ test('review-classify unreviewed source lines', async (t) => {
   const sharedAgents = { ...reviewer(['impl.ts'], { agent: 'r1' }), ...reviewer(['impl.ts'], { agent: 'r2' }) };
   const clearedRuns = ({ without } = {}) => [
     ...linkedRun('code-reviewer', { id: 'cr', agent: 'r1' }),
-    ...['delete-list', 'simplify'].filter((member) => member !== without).flatMap((member) => linkedRun(member, { id: member })),
+    ...['delete-list', 'simplify'].filter((member) => member !== without).flatMap((member) => [...linkedRun(member, { id: member }), ...(member === 'simplify' ? simplifyWorkers() : [])]),
     ...linkedRun('modern-ts-analyzer', { id: 'mt', agent: 'r2' }),
   ];
   const trimWrite = (repo, count = 30) => writeOf(path.join(repo, 'impl.ts'), sourceLines(count), { at: stamp(1) });
@@ -392,7 +392,7 @@ test('review-classify unreviewed source lines', async (t) => {
     const out = classifyTranscript({
       main: (repo) => [
         writeOf(path.join(repo, 'a.css'), 'a {}', { at: stamp(1) }),
-        ...['delete-list', 'simplify'].flatMap((member) => linkedRun(member, { id: member })),
+        ...['delete-list', 'simplify'].flatMap((member) => [...linkedRun(member, { id: member }), ...(member === 'simplify' ? simplifyWorkers() : [])]),
         writeOf(path.join(repo, 'feature.ts'), sourceLines(49), { at: stamp(3) }),
       ],
     });
@@ -431,13 +431,97 @@ test('review-classify unreviewed source lines', async (t) => {
   });
 
   const simplifyTwins = [
-    ['a simplify Skill call before the write', (repo) => [...plainRun('simplify', { id: 'simplify', at: 0 }), trimWrite(repo), ...clearedRuns({ without: 'simplify' })]],
-    ['a simplify Skill call with an errored result', (repo) => [trimWrite(repo), ...clearedRuns({ without: 'simplify' }), ...plainRun('simplify', { id: 'simplify', error: true })]],
+    ['a simplify Skill call before the write', (repo) => [...plainRun('simplify', { id: 'simplify', at: 0 }), ...simplifyWorkers({ at: 0 }), trimWrite(repo), ...clearedRuns({ without: 'simplify' })]],
+    ['a simplify Skill call with an errored result', (repo) => [trimWrite(repo), ...clearedRuns({ without: 'simplify' }), ...plainRun('simplify', { id: 'simplify', error: true }), ...simplifyWorkers()]],
     ['an Agent dispatch with subagent_type simplify', (repo) => [trimWrite(repo), ...clearedRuns({ without: 'simplify' }), dispatchOf('simplify', { id: 'simplify', at: stamp(2) }), resultOf('simplify', { at: stamp(2) })]],
+    ['a Skill call with three finished general-purpose agents', (repo) => [trimWrite(repo), ...clearedRuns({ without: 'simplify' }), ...plainRun('simplify', { id: 'simplify' }), ...simplifyWorkers({ count: 3 })]],
+    ['a Skill call with four general-purpose agents, one in the background with no completion notice', (repo) => [
+      trimWrite(repo), ...clearedRuns({ without: 'simplify' }), ...plainRun('simplify', { id: 'simplify' }), ...simplifyWorkers({ count: 3 }),
+      toolCall('Agent', { subagent_type: 'general-purpose', description: 'simplify', prompt: 'simplify', run_in_background: true }, { id: 'simplify-bg', at: stamp(2) }),
+      resultOf('simplify-bg', { at: stamp(2), content: [{ type: 'text', text: 'Async agent launched successfully.\nagentId: bg (internal ID)' }] }),
+    ]],
+    ['a Skill call with four general-purpose agents dispatched before it', (repo) => [trimWrite(repo), ...clearedRuns({ without: 'simplify' }), ...simplifyWorkers({ at: 2 }), ...plainRun('simplify', { id: 'simplify', at: 4 })]],
+    ['a Skill call with no general-purpose agents', (repo) => [trimWrite(repo), ...clearedRuns({ without: 'simplify' }), ...plainRun('simplify', { id: 'simplify' })]],
+    ['a Skill call with four code-reviewer agents instead', (repo) => [trimWrite(repo), ...clearedRuns({ without: 'simplify' }), ...plainRun('simplify', { id: 'simplify' }), ...Array.from({ length: 4 }, (_, i) => plainRun('code-reviewer', { id: `other-${i}` })).flat()]],
   ];
   for (const [name, main] of simplifyTwins) {
     await t.test(`trim twin: ${name} leaves simplify listed`, () => {
       assert.match(classifyTranscript({ onDisk: { 'impl.ts': sourceLines(30) }, main, agents: sharedAgents }), / required=simplify /);
     });
   }
+
+  await t.test('simplify: a Skill call with four finished general-purpose agents launched after it clears it', () => {
+    const out = classifyTranscript({
+      onDisk: { 'impl.ts': sourceLines(30) },
+      main: (repo) => [trimWrite(repo), ...clearedRuns({ without: 'simplify' }), ...plainRun('simplify', { id: 'simplify' }), ...simplifyWorkers()],
+      agents: sharedAgents,
+    });
+    assert.match(out, / required=none /);
+    assert.doesNotMatch(out, /first-run=/);
+  });
+
+  await t.test('simplify: a Skill call with four agents, one background run reported completed, clears it', () => {
+    const notice = { type: 'user', timestamp: stamp(6), message: { role: 'user', content: '<task-notification>\n<task-id>bg</task-id>\n<tool-use-id>simplify-bg</tool-use-id>\n<status>completed</status>\n</task-notification>' } };
+    const out = classifyTranscript({
+      onDisk: { 'impl.ts': sourceLines(30) },
+      main: (repo) => [
+        trimWrite(repo), ...clearedRuns({ without: 'simplify' }), ...plainRun('simplify', { id: 'simplify' }), ...simplifyWorkers({ count: 3 }),
+        toolCall('Agent', { subagent_type: 'general-purpose', description: 'simplify', prompt: 'simplify', run_in_background: true }, { id: 'simplify-bg', at: stamp(2) }),
+        resultOf('simplify-bg', { at: stamp(2), content: [{ type: 'text', text: 'Async agent launched successfully.\nagentId: bg (internal ID)' }] }),
+        notice,
+      ],
+      agents: sharedAgents,
+    });
+    assert.match(out, / required=none /);
+  });
+
+  await t.test('first-run: members that never ran are listed after required=, in its order', () => {
+    const out = classifyTranscript({ main: written('impl.ts', sourceLines(30)) });
+    assert.match(out, / required=code-reviewer,delete-list,simplify,modern-ts-analyzer .*first-run=code-reviewer,delete-list,simplify,modern-ts-analyzer owed-files=/);
+  });
+
+  await t.test('first-run: a simplify Skill call short of four agents is no run, so simplify is listed; one with four, owed again, is not', () => {
+    const short = classifyTranscript({
+      onDisk: { 'impl.ts': sourceLines(30) },
+      main: (repo) => [trimWrite(repo), ...clearedRuns({ without: 'simplify' }), ...plainRun('simplify', { id: 'simplify' }), ...simplifyWorkers({ count: 3 })],
+      agents: sharedAgents,
+    });
+    assert.match(short, / required=simplify .*first-run=simplify /);
+    const again = classifyTranscript({
+      onDisk: { 'impl.ts': sourceLines(30) },
+      main: (repo) => [trimWrite(repo), ...clearedRuns(), editOf(path.join(repo, 'impl.ts'), sourceLines(50), { at: stamp(3) })],
+      agents: sharedAgents,
+    });
+    assert.match(again, / required=code-reviewer,delete-list,simplify,modern-ts-analyzer /);
+    assert.doesNotMatch(again, /first-run=/);
+  });
+
+  await t.test('first-run twin: a member with a finished run that is owed again is required but not listed', () => {
+    const out = classifyTranscript({
+      onDisk: { 'impl.ts': sourceLines(30) },
+      main: (repo) => [trimWrite(repo), ...linkedRun('code-reviewer', { id: 'cr', agent: 'r1' }), editOf(path.join(repo, 'impl.ts'), sourceLines(30), { at: stamp(3) })],
+      agents: sharedAgents,
+    });
+    assert.match(out, / required=code-reviewer,delete-list,simplify,modern-ts-analyzer .*first-run=delete-list,simplify,modern-ts-analyzer /);
+  });
+
+  await t.test('first-run twin: every owed member has run before, so the key is absent', () => {
+    const out = classifyTranscript({
+      onDisk: { 'impl.ts': sourceLines(30) },
+      main: (repo) => [trimWrite(repo), ...clearedRuns(), editOf(path.join(repo, 'impl.ts'), sourceLines(30), { at: stamp(3) })],
+      agents: sharedAgents,
+    });
+    assert.match(out, / required=code-reviewer /);
+    assert.doesNotMatch(out, /first-run=/);
+  });
+
+  await t.test('first-run twin: nothing owed prints no key, and an empty payload prints no join line', () => {
+    assert.doesNotMatch(classifyTranscript({ main: written('impl.ts', sourceLines(19)) }), /first-run=/);
+    assert.equal(classifyTranscript({ stdin: '' }), '');
+  });
+
+  await t.test('first-run: the full form carries the key after effort= and before owed-files=', () => {
+    const out = classifyTranscript({ main: written('impl.ts', sourceLines(30)), input: { prompt: 'review at effort: low' } });
+    assert.match(out, / effort=low first-run=code-reviewer,delete-list,simplify,modern-ts-analyzer owed-files=/);
+  });
 });

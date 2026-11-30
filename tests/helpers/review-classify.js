@@ -119,7 +119,9 @@ const owedFor = (out, member) => (out.match(/ owed-files=([^\s>]*)>/)?.[1] ?? ''
 const four = ['silent-failure-hunter', 'type-design-analyzer', 'placement-analyzer', 'adversarial-reviewer'];
 const trim = ['delete-list', 'simplify', 'modern-ts-analyzer'];
 const withTrim = (members) => required([...members, ...trim]);
-const trimRuns = ({ at = 2 } = {}) => trim.flatMap((member) => linkedRun(member, { id: `trim-${member}`, agent: 'trim', at }));
+// A simplify Skill call counts only with this many finished general-purpose agents launched at or after it.
+const simplifyWorkers = ({ at = 2, count = 4 } = {}) => Array.from({ length: count }, (_, i) => plainRun('general-purpose', { id: `simplify-worker-${i}`, at })).flat();
+const trimRuns = ({ at = 2 } = {}) => trim.flatMap((member) => [...linkedRun(member, { id: `trim-${member}`, agent: 'trim', at }), ...(member === 'simplify' ? simplifyWorkers({ at }) : [])]);
 const trimReviewer = (shown) => reviewer(shown, { agent: 'trim' });
 const bigFive = required(['code-reviewer', ...four, ...trim]);
 const bigSix = required(['code-reviewer', ...four, 'security-review', ...trim]);
@@ -136,6 +138,7 @@ module.exports = {
   four,
   trim,
   withTrim,
+  simplifyWorkers,
   trimRuns,
   trimReviewer,
   bigFive,

@@ -21,6 +21,8 @@ const TRIM_REVIEWS = [
   { type: 'tool_use', id: 'delete-list-run', name: 'Skill', input: { skill: 'delete-list' } },
   { type: 'tool_use', id: 'simplify-run', name: 'Skill', input: { skill: 'simplify' } },
   { type: 'tool_use', id: 'modern-ts-run', name: 'Agent', input: { subagent_type: 'modern-ts-analyzer', prompt: 'review' } },
+  // simplify clears only once four general-purpose agents launched after its Skill call have finished.
+  ...Array.from({ length: 4 }, (_, i) => ({ type: 'tool_use', id: `simplify-worker-${i}`, name: 'Agent', input: { subagent_type: 'general-purpose', prompt: 'simplify' } })),
 ];
 const LENS_AGENTS = ['reuse-analyzer', 'placement-analyzer'].map((subagent_type) => ({ type: 'tool_use', name: 'Agent', input: { subagent_type } }));
 

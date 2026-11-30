@@ -43,7 +43,12 @@ const BIG_MEMBERS = AGENT_MEMBERS.slice(1);
 const TRIM_MEMBERS = ['delete-list', 'simplify', 'modern-ts-analyzer'];
 const TRIM_NAMES = TRIM_MEMBERS.join(', ');
 const withTrim = (names) => `${names}, ${TRIM_NAMES}`;
-const trimRuns = (timestamp, without) => TRIM_MEMBERS.filter((member) => member !== without).map((member) => (member === 'modern-ts-analyzer' ? dispatchOf(member, timestamp) : skillOf(member, timestamp)));
+// simplify clears only once four general-purpose agents launched after its Skill call have finished.
+const simplifyWorkers = (timestamp) => Array.from({ length: 4 }, (_, i) => dispatchOf('general-purpose', timestamp, `dispatch-simplify-worker-${i}`));
+const trimRuns = (timestamp, without) => TRIM_MEMBERS.filter((member) => member !== without).flatMap((member) => {
+  if (member === 'modern-ts-analyzer') return [dispatchOf(member, timestamp)];
+  return member === 'simplify' ? [skillOf(member, timestamp), ...simplifyWorkers(timestamp)] : [skillOf(member, timestamp)];
+});
 const ALL_NAMES = withTrim(AGENT_MEMBERS.join(', '));
 const REPORT_NAMES = BIG_MEMBERS.join(', ');
 const BIG_NAMES = withTrim(REPORT_NAMES);

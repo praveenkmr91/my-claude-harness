@@ -29,10 +29,21 @@ deny() {
 [ -z "$subagent_type" ] && deny 'Name the agent: a dispatch with no `subagent_type` silently becomes `general-purpose`, and a review fan-out or audit flavor is a `fork` (review-routing.md). Pick an agent from ~/.claude/agents/ or a plugin, or name `general-purpose` or `fork`.'
 
 # The seven in NAMED_VERBS['battery'] (hooks/done-claim-gate.sh), plus pr-test-analyzer.
-case "${subagent_type##*:}" in
+member=${subagent_type##*:}
+case "$member" in
   code-reviewer|silent-failure-hunter|type-design-analyzer|reuse-analyzer|placement-analyzer|comment-analyzer|modern-ts-analyzer|pr-test-analyzer)
     if [ "$override" != "true" ] && [ -z "$effort" ]; then
-      deny "\"${subagent_type##*:}\" was dispatched with no effort: a review dispatch names its effort. Resend with an effort input; the Effort bullet of ~/.claude/review-routing.md sets the level."
+      deny "\"$member\" was dispatched with no effort: a review dispatch names its effort. Resend with an effort input; the Effort bullet of ~/.claude/review-routing.md sets the level."
+    fi
+    # The classifier costs ~0.7 s, so every cheaper exit comes first (pr-test-analyzer is never owed); its failure lets the dispatch through.
+    if [ "$override" != "true" ] && [ "$member" != pr-test-analyzer ] && [ -z "$agent_id" ] && { [ "$effort" = low ] || [ "$effort" = medium ]; } && [ -r "$transcript" ]; then
+      joins=$(python3 -B "$(exec dirname "${BASH_SOURCE[0]}")/review-classify.py" <<<"$input" 2>/dev/null)
+      # Last match: `high-risk=` prints raw paths ahead of this key (see commit-review-notice.sh).
+      first_run=$(grep -oE 'first-run=[^ >]+' <<<"$joins" | tail -1)
+      case ",${first_run#first-run=}," in
+        *",$member,"*)
+          deny "\"$member\" is owed and has not finished a run on this work: an owed member's first run goes at effort: high (~/.claude/review-routing.md, Effort). Resend at high." ;;
+      esac
     fi ;;
 esac
 

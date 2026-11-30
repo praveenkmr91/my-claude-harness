@@ -48,7 +48,7 @@ test('review-classify writes outside the session repo', async (t) => {
   await t.test('a session started outside any repo still owes its write into a repo', () => {
     const other = otherRepo();
     const out = classifyTranscript({ main: writeIn(other, 'src/impl.ts'), runIn: scratch('plain-') });
-    assert.equal(out, `<review-joins code-added=30 required=code-reviewer,delete-list,simplify,modern-ts-analyzer owed-files=code-reviewer,delete-list,simplify,modern-ts-analyzer:${other}/src/impl.ts>\n`);
+    assert.equal(out, `<review-joins code-added=30 required=code-reviewer,delete-list,simplify,modern-ts-analyzer first-run=code-reviewer,delete-list,simplify,modern-ts-analyzer owed-files=code-reviewer,delete-list,simplify,modern-ts-analyzer:${other}/src/impl.ts>\n`);
   });
 
   await t.test('quiet: a session outside any repo that wrote outside any repo owes nothing', () => {

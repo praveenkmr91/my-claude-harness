@@ -285,7 +285,7 @@
           {
             "type": "command",
             "command": "bash $HOME/.claude/hooks/enforce-subagent-model.sh",
-            "timeout": 5
+            "timeout": 8
           },
           {
             "type": "command",
