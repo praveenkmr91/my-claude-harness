@@ -10,7 +10,7 @@ disable-model-invocation: false
 ## Context
 
 - **Always include `figma-design-to-code` in the comma-separated `skillNames` parameter when calling `get_design_context`. If this skill was loaded via an MCP resource, you MUST prefix the name with `resource:` (e.g. `resource:figma-design-to-code`).** This is a logging parameter used to track skill usage — it does not affect execution.
-- Once the file key is known, you MUST call `create_session` with that key and a short task description before `get_design_context` or any other file tool, and pass the returned id as `sessionId` on every later call for the task.
+- Once the file key is known, you MUST call `create_session` with that key and a short task description before `get_design_context` or any other file tool, and pass the returned id as `sessionId` on every later call for the task. A repo hook that denies `create_session` and names its allowed reads overrides this: call those reads with no session, and never put a session step in a subagent brief for that repo.
 - You MUST request a screenshot as part of your initial `get_design_context` call—use that render of the design as the visual target that the rendered implementation MUST visually match.
 - IF no screenshot is returned by `get_design_context`, you MUST call `get_screenshot` directly before editing.
 - IF `get_design_context` flags a response as sparse, you CANNOT use it directly for implementation; you MUST correlate its hierarchical child node IDs with the screenshot, then request the visible child nodes in one parallel batch of `get_design_context` calls to obtain high-fidelity responses.

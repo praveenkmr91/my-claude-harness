@@ -62,7 +62,7 @@ $advisories"
     deps='pnpm audit could not run this week; say so under scope notes.'
   fi
   prompt=$(printf '%s\n\n%s' "$PROMPT" "$deps")
-  if (cd "$repo" && claude -p "$prompt" --output-format json --effort medium --permission-mode dontAsk \
+  if (cd "$repo" && claude -p "$prompt" --output-format json --model fable --effort medium --permission-mode dontAsk \
         --no-session-persistence --max-budget-usd 10 --setting-sources user --settings "$deny_file" --allowedTools "${ALLOW[@]}" --disallowedTools "${DENY[@]}") \
         > "$dir/$day.json" 2> "$dir/$day.err" \
      && jq -e '.is_error == false' "$dir/$day.json" > /dev/null; then
