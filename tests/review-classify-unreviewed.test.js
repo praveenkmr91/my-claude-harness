@@ -378,6 +378,47 @@ test('review-classify unreviewed source lines', async (t) => {
     assert.match(out, / required=none /);
   });
 
+  await t.test('trim rerun: after every member ran, a 30-line fix round owes code-reviewer alone and a 50-line one owes the trim members again', () => {
+    const later = (count) => classifyTranscript({
+      onDisk: { 'impl.ts': sourceLines(30) },
+      main: (repo) => [trimWrite(repo), ...clearedRuns(), editOf(path.join(repo, 'impl.ts'), sourceLines(count), { at: stamp(3) })],
+      agents: sharedAgents,
+    });
+    assert.match(later(30), required(['code-reviewer']));
+    assert.match(later(50), required(['code-reviewer', 'delete-list', 'simplify', 'modern-ts-analyzer']));
+  });
+
+  await t.test('trim rerun twin: trim runs over a 1-line write do not excuse 49 lines written after them', () => {
+    const out = classifyTranscript({
+      main: (repo) => [
+        writeOf(path.join(repo, 'a.css'), 'a {}', { at: stamp(1) }),
+        ...['delete-list', 'simplify'].flatMap((member) => linkedRun(member, { id: member })),
+        writeOf(path.join(repo, 'feature.ts'), sourceLines(49), { at: stamp(3) }),
+      ],
+    });
+    assert.match(out, required(['code-reviewer', 'delete-list', 'simplify', 'modern-ts-analyzer']));
+  });
+
+  await t.test('trim rerun twin: a modern-ts-analyzer run shown another file leaves the 30 lines it never saw owed', () => {
+    const out = classifyTranscript({
+      onDisk: { 'impl.ts': sourceLines(30) },
+      main: (repo) => [trimWrite(repo), ...clearedRuns()],
+      agents: { ...reviewer(['impl.ts'], { agent: 'r1' }), ...reviewer(['other.ts'], { agent: 'r2' }) },
+    });
+    assert.match(out, required(['modern-ts-analyzer']));
+  });
+
+  await t.test('trim rerun twin: shortcut-debt has no rerun floor, so a new marker in a 30-line edit after its run lists it', () => {
+    const out = classifyTranscript({
+      main: (repo) => [
+        writeOf(path.join(repo, 'impl.ts'), sourceLines(30, shortcutLine), { at: stamp(1) }),
+        ...linkedRun('shortcut-debt', { id: 'sd' }),
+        editOf(path.join(repo, 'impl.ts'), sourceLines(30, shortcutLine), { at: stamp(3) }),
+      ],
+    });
+    assert.match(out, / required=\S*shortcut-debt /);
+  });
+
   await t.test('trim: 30 .ts lines holding a shortcut: marker also list shortcut-debt', () => {
     const out = classifyTranscript({ main: written('impl.ts', sourceLines(30, shortcutLine)) });
     assert.match(out, required(['code-reviewer', ...trim, 'shortcut-debt']));
