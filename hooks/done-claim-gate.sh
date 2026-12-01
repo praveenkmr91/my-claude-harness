@@ -210,7 +210,7 @@ if implement_ask:
     unreviewed=[]
     if not covering: unreviewed.append('(A) no cold-reader ran on it')
     if covering and 'fable' not in model.lower() and not any(a>covering[0] for a in advisor_at): unreviewed.append('(B) no advisor consult followed its first review')
-    if unreviewed: problems.append(f"PLAN PRESENTED UNREVIEWED: this reply asks to implement {plan_name}, but {' and '.join(unreviewed)} (plan-build.md Review). Run the missing review, fold it, then present.")
+    if unreviewed: problems.append(f"PLAN PRESENTED UNREVIEWED: this reply asks to implement {plan_name}, but {' and '.join(unreviewed)} (plan-review.md). Run the missing review, fold it, then present.")
 # A redirect counts by its target only: `node --test x.test.js > out.txt` names code but writes none.
 redirect_target=re.compile(r'(?:>>?|\btee(?:\s+-a)?)\s*([^\s;&|]+)')
 inplace_write=re.compile(r'sed -i|write_text')

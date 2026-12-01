@@ -37,7 +37,7 @@ Measured harness friction, parked. One entry per item: the evidence, why it is n
 
 ### Cold-read cap rests on the rule alone
 
-- **Evidence:** `plan-build.md` caps cold reads at two per chunk and asks for Praveen's typed ask before a third; no hook checks it. Not measured: no count of cold reads per chunk with typed asks separated exists. The one chunk watched (the dry-run re-count, session `0a05d180`) had exactly two, about 73k tokens each.
+- **Evidence:** `plan-review.md` caps cold reads at two per chunk and asks for Praveen's typed ask before a third; no hook checks it. Not measured: no count of cold reads per chunk with typed asks separated exists. The one chunk watched (the dry-run re-count, session `0a05d180`) had exactly two, about 73k tokens each.
 - **Why parked:** no evidence of a third read without an ask; the dry-run census (`state/census/dry-run-scope/`) reports review tokens per plan, dry runs plus cold reads, against a 513k baseline.
 - **Fix:** an Agent-dispatch hook that denies a third `cold-reader` dispatch on one plan chunk unless the typed prompt asks for it, and denies a `cold-reader` prompt that is more than the plan path. Starts from the missing count.
 - **Worth it when:** that census's comparison line shows review tokens per plan above 513k, or a transcript shows a third cold read no one asked for.
@@ -53,7 +53,7 @@ Measured harness friction, parked. One entry per item: the evidence, why it is n
 
 - **Evidence:** census of 169 plan-file edits in three sessions (`plans/peer-plan-review.research.md`). Reviews (cold read, dry run, advisor) start 47%, but the rework came from decisions: in `0bdc42f6` the N/A-key decision flipped three times (Decided list edited 13 times), and one 8,155-char rewrite was then reworked by 16 edits, ending in a step retitled "Reverted".
 - **Why parked:** one session carries the flips; review-by-size (`7c68d52`, `77cffd4`) shipped the same day, and a second change now would confound its measurement.
-- **Fix:** before writing Steps, the planner puts each Decided candidate to Praveen as one short decision round; Steps are drafted only once Decided is settled. The over-built rewrite is a separate cause with its own rule: `plan-mode.md` "Criteria → steps → checks" holds a Decided entry that adds behaviour to a criterion, and `plan-build.md` "Every reviewer's input" stops a reviewer fold adding scope no criterion needs.
+- **Fix:** before writing Steps, the planner puts each Decided candidate to Praveen as one short decision round; Steps are drafted only once Decided is settled. The over-built rewrite is a separate cause with its own rule: `plan-mode.md` "Criteria → steps → checks" holds a Decided entry that adds behaviour to a criterion, and `plan-review.md` "Every reviewer's input" stops a reviewer fold adding scope no criterion needs.
 - **Alternative, drafted:** `plans/peer-plan-review.md` routes planning-time dry runs and cold reads to the bound builder via a REVIEW message. It saves planner context and the duplicate HANDOFF design review, not plan edits.
 - **Worth it when:** a re-run of the plan-churn scan over the next 2–3 plan builds still shows a Decided entry edited 5+ times or a step reverted.
 - **Scan re-run, 2026-11-18:** 69 plan files edited since plan-lint P9 and review-by-size landed, replayed from transcripts (1,408 edits replayed, 377 could not be). No single Decided entry was edited more than 5 times (one at 5, in `weekly-automation.md`) and no step was retitled Reverted, so the trigger above is met only at its threshold. The Decided section as a whole still took 220 of the replayed edits, up to 36 in one plan: entries are added more than flipped. The Decided-to-criterion rule landed after this scan, so the next scan measures it: `python3 -I automation/plan-churn.py`, with its `SINCE` constant set to the day that rule landed. The script is run by hand and deleted with this entry.
@@ -141,7 +141,7 @@ Measured harness friction, parked. One entry per item: the evidence, why it is n
 
 - **Evidence:** a peer session's count, not re-run here: 3 sessions since the cold reader landed, all of which dispatched `implementer` after a plan edit no cold read followed (31 dispatches).
 - **Why parked:** two days of history; most of those edits are wording folds `plan-mode.md` lets through without a re-read.
-- **Fix:** if a re-count a month on still shows dispatches after behaviour folds: a `SubagentStop` hook stamps the cold reader's own `shasum` line (an agent-written stamp is denied by the auto-mode classifier), and `build-approval-gate.sh` re-arms only when the plan changed after the last cold read's report. Under the per-chunk cap (`plan-build.md` Review) a decision fold needs a dry run, not a cold read, so the re-count keys on either review after the plan's last edit.
+- **Fix:** if a re-count a month on still shows dispatches after behaviour folds: a `SubagentStop` hook stamps the cold reader's own `shasum` line (an agent-written stamp is denied by the auto-mode classifier), and `build-approval-gate.sh` re-arms only when the plan changed after the last cold read's report. Under the per-chunk cap (`plan-review.md`) a decision fold needs a dry run, not a cold read, so the re-count keys on either review after the plan's last edit.
 
 ### Cold-read brief passes for async state and unverified failure paths
 

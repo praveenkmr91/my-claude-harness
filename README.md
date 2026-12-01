@@ -13,7 +13,8 @@ The hand-authored half of my `~/.claude` directory: the rules, hooks, agents, sk
 | `committing-worktrees.md` | Worktree sessions, spikes, removal and ownership; injected with `committing.md`. |
 | `peer-sessions.md` | Roles, message types and turn rules for a planner and builder session. Injected on the first SendMessage. |
 | `plan-mode.md` | Plans are files: criteria → steps → `→ verify:` checks, tiered gates, chunking. |
-| `plan-build.md` | Plan review (cold read with pre-mortem, consult), approval semantics and the build gates; injected with `plan-mode.md`. |
+| `plan-review.md` | Plan review gates: author's review, cold read with pre-mortem, consult, fold rules and the cold-read cap; injected with `plan-mode.md`. |
+| `plan-build.md` | Approval semantics, the build gates and the handoff shape; injected with `plan-mode.md`. |
 | `review-routing.md`, `review-battery.md` | Which review depth a verb buys (review / battery / harden / trim / audit / verify) and the agent battery behind the heavy tier. |
 | `subagent-tiers.md` | Which model tier each kind of work runs on, enforced by a hook. |
 | `subagent-tiers-enforcement.md` | The Fable-session rules, what each tier hook decides and the tier principle; injected with `subagent-tiers.md`. |
