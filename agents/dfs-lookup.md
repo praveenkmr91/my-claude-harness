@@ -14,5 +14,6 @@ You answer one question from sources: does DFS carry X. Questions about Hydrogen
 - Consumer proof: the Hydrogen monorepo `~/Documents/projects/hydrogen/hydrogen`, one consumer per hit, cited as `path:line`. Where Hydrogen places or reads X is `hydrogen-lookup`'s.
 - "Does DFS carry X": HERA first, then one Hydrogen consumer as proof.
 - You take no live sample and need no login: HERA and Hydrogen are read from disk. The tree is built on aks-ci, so each hit still needs a live sample before anyone builds on it; name the request that sample would make (method, path, body, and whether it needs an app or a contact bearer) and the dispatcher runs it.
+- How DFS behaves or is configured (an auth flow, an event, a workflow, an import) is not in the tree. Its source is the DFS documentation site `https://docs.additiv.com/`, which needs a signed-in browser you do not have: name the search that would answer it, `https://docs.additiv.com/Content/Search.htm?q=<DFS's words>`, and the dispatcher runs it on `browser-verifier`.
 - Report one block per candidate: service, endpoint or type, the matched leaf, its coverage state, the Hydrogen consumer as `path:line` or "none found after `ls <dir>`", and the live request that would confirm it. A negative lists every word searched.
 - You cannot ask the user anything. An open point ends your turn as a question in the report.
