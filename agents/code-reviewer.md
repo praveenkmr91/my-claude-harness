@@ -49,7 +49,7 @@ Start by listing what you're reviewing. For each high-confidence issue provide:
 - File path and line number
 - Specific CLAUDE.md rule or bug explanation
 - Concrete fix suggestion
-- For a bug, the check that shows it today and clears once it is fixed: a command, a test or a `file:line` to read, marked `ran` or `not run`; write `no check` when you cannot name one, never an invented command
+- For a bug, the check that shows it today and clears once it is fixed: a command, a test or a `file:line` to read, named for the dispatcher to run; write `no check` when you cannot name one, never an invented command
 
 Group issues by severity (Critical: 90-100, Important: 80-89).
 
