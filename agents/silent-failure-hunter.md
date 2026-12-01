@@ -107,6 +107,7 @@ For each issue you find, provide:
 5. **User Impact**: How this affects the user experience and debugging
 6. **Recommendation**: Specific code changes needed to fix the issue
 7. **Example**: Show what the corrected code should look like
+8. **Check**: The input or call that reaches the hidden path and the command, test or `file:line` read that proves it, marked `ran` or `not run`; `no check` when none can be named, never an invented command
 
 ## Your Tone
 

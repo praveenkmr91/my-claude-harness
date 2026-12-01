@@ -11,7 +11,7 @@
 - HIGH risk flagged by the routing hook → add the adversarial-reviewer agent, plus security-review on the main thread. Bulk flagged → add /delete-list + /shortcut-debt. Neither flag → the members above, nothing more. Big work (Required members below) owes the Big members listed there with or without a flag, and the trim members as listed there.
 - The launch line names the diff under review (e.g. "plan commit `00b1bfa5`, local, no PR").
 - Beyond the required members, add the ones the diff calls for and name each member's effort on the launch line.
-- All output is leads; confirm each at source before relaying.
+- All output is leads; confirm each at source before relaying. A code-reviewer, silent-failure-hunter or adversarial-reviewer finding names its check (a command, a test or a `file:line` read, marked `ran` or `not run`): run it to confirm the finding and again after the fix; `no check` leaves the confirming to a read of the cited lines.
 
 ## Required members
 
