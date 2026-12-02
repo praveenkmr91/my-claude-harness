@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const {
   stamp, sourceLines, withCatch, toolCall, writeOf, resultOf, classifyTranscript,
-  written, plainRun, linkedRun, attachment, reviewer, required, owedFor, four, trim, withTrim, simplifyWorkers, trimRuns, trimReviewer, bigFive, bigFiveWithout,
+  written, plainRun, linkedRun, attachment, reviewer, required, owedFor, four, big, trim, withTrim, simplifyWorkers, trimRuns, trimReviewer, bigFive, bigFiveWithout,
 } = require('./helpers/review-classify');
 
 test('review-classify owed files and background runs', async (t) => {
@@ -180,7 +180,7 @@ test('review-classify owed files and background runs', async (t) => {
 
   await t.test('quiet: 30 lines left unshown are under 200, so placement-analyzer is dropped while the members with no run stay', () => {
     const out = placementRun({ files: { 'a.ts': sourceLines(250), 'b.ts': sourceLines(30) } });
-    assert.match(out, withTrim(['code-reviewer', 'silent-failure-hunter', 'type-design-analyzer', 'adversarial-reviewer']));
+    assert.match(out, withTrim(['code-reviewer', 'silent-failure-hunter', 'type-design-analyzer', 'adversarial-reviewer', 'security-review']));
   });
 
   await t.test('owed-files: seven owed files print the five largest, largest first, then +2', () => {
@@ -287,7 +287,7 @@ test('review-classify owed files and background runs', async (t) => {
     assert.match(ownedBy(declared, 30, scoped), / required=none /);
   });
 
-  const everyMember = ['code-reviewer', ...four, ...trim];
+  const everyMember = ['code-reviewer', ...big, ...trim];
   const allRuns = (members, shown = ['impl.ts']) => ({
     main: (repo) => [
       writeOf(path.join(repo, 'impl.ts'), sourceLines(250), { at: stamp(1) }),
@@ -365,6 +365,81 @@ test('review-classify owed files and background runs', async (t) => {
 
   await t.test('empty stdin exits 0', () => {
     assert.doesNotThrow(() => classifyTranscript({ stdin: '' }));
+  });
+
+  const testScript = { scripts: { test: 'vitest run' } };
+  const testScriptRepo = (lines, { packageJson, ...rest } = {}) => classifyTranscript({
+    onDisk: { 'impl.ts': sourceLines(lines), ...(packageJson && { 'package.json': JSON.stringify(packageJson) }) },
+    main: written('impl.ts', sourceLines(lines)),
+    ...rest,
+  });
+  const owesPrTest = / required=[^ ]*pr-test-analyzer/;
+
+  await t.test('pr-test-analyzer: 25 lines in a repo with a test script list it last, after the trim members', () => {
+    assert.match(testScriptRepo(25, { packageJson: testScript }), / required=code-reviewer,delete-list,simplify,modern-ts-analyzer,pr-test-analyzer /);
+  });
+
+  await t.test('pr-test-analyzer twin: the same 25 lines with no package.json do not list it', () => {
+    assert.doesNotMatch(testScriptRepo(25), owesPrTest);
+  });
+
+  await t.test('pr-test-analyzer twin: a package.json whose test script is the "no test specified" stub does not list it', () => {
+    assert.doesNotMatch(testScriptRepo(25, { packageJson: { scripts: { test: 'echo "Error: no test specified" && exit 1' } } }), owesPrTest);
+  });
+
+  await t.test('pr-test-analyzer twin: a package.json with no scripts.test does not list it', () => {
+    assert.doesNotMatch(testScriptRepo(25, { packageJson: { scripts: { build: 'tsc' } } }), owesPrTest);
+  });
+
+  await t.test('pr-test-analyzer twin: 25 lines of CSS in a repo with a test script do not list it', () => {
+    const out = classifyTranscript({
+      onDisk: { 'styles.css': sourceLines(25), 'package.json': JSON.stringify(testScript) },
+      main: written('styles.css', sourceLines(25)),
+    });
+    assert.match(out, / required=code-reviewer,delete-list,simplify /);
+    assert.doesNotMatch(out, owesPrTest);
+  });
+
+  await t.test('pr-test-analyzer twin: 15 lines with a test script are under the floor', () => {
+    assert.match(testScriptRepo(15, { packageJson: testScript }), / required=none /);
+  });
+
+  await t.test('pr-test-analyzer twin: 25 lines under review_scope=report with a test script do not list it', () => {
+    assert.match(testScriptRepo(25, { packageJson: testScript, input: scoped }), / required=none /);
+  });
+
+  const prTestRun = (shown) => testScriptRepo(25, {
+    packageJson: testScript,
+    main: (repo) => [...written('impl.ts', sourceLines(25))(repo), ...linkedRun('pr-test-analyzer')],
+    agents: reviewer(shown),
+  });
+
+  await t.test('pr-test-analyzer: a run after the write that was shown the file clears it', () => {
+    const out = prTestRun(['impl.ts']);
+    assert.doesNotMatch(out, owesPrTest);
+    assert.equal(owedFor(out, 'pr-test-analyzer'), undefined);
+  });
+
+  await t.test('pr-test-analyzer twin: a run that was shown another file keeps it owed with impl.ts', () => {
+    const out = prTestRun(['other.ts']);
+    assert.match(out, owesPrTest);
+    assert.equal(owedFor(out, 'pr-test-analyzer'), 'impl.ts');
+  });
+
+  await t.test('security-review: 250 lines outside a risk path list it after adversarial-reviewer when not a REPORT', () => {
+    const out = classifyTranscript({ main: written('impl.ts', sourceLines(250)) });
+    assert.match(out, / high-risk=none /);
+    assert.match(out, bigFive);
+  });
+
+  await t.test('security-review twin: the same 250 lines under review_scope=report do not list it', () => {
+    const out = classifyTranscript({ main: written('impl.ts', sourceLines(250)), input: scoped });
+    assert.match(out, required(four));
+    assert.doesNotMatch(out, /security-review/);
+  });
+
+  await t.test('security-review twin: 199 lines outside a risk path do not list it', () => {
+    assert.doesNotMatch(classifyTranscript({ main: written('impl.ts', sourceLines(199)) }), /required=[^ ]*security-review/);
   });
 
   const styledSource = "export const A = () => <div className='p-4' />;\n";

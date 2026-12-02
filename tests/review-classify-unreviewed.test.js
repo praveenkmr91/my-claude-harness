@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   tmpDir, stamp, sourceLines, withCatch, toolCall, writeOf, editOf, dispatchOf, resultOf, classifyTranscript,
-  written, plainRun, linkedRun, reviewer, required, owedFor, four, trim, withTrim, simplifyWorkers, trimRuns, trimReviewer, bigFive, bigSix, bigFiveWithout,
+  written, plainRun, linkedRun, reviewer, required, owedFor, big, trim, withTrim, simplifyWorkers, trimRuns, trimReviewer, bigFive, bigFiveWithout,
 } = require('./helpers/review-classify');
 
 test('review-classify unreviewed source lines', async (t) => {
@@ -177,7 +177,7 @@ test('review-classify unreviewed source lines', async (t) => {
     assert.match(classifyTranscript({ main: mainOnly, unreadable: ['agent-a.jsonl'] }), / code-added=0 /);
   });
 
-  await t.test('big: 250 source lines list code-reviewer and the four Big members, never security-review', () => {
+  await t.test('big: 250 source lines list code-reviewer and the five Big members, security-review after adversarial-reviewer', () => {
     assert.match(classifyTranscript({ main: written('impl.ts', sourceLines(250)) }), bigFive);
   });
 
@@ -210,8 +210,8 @@ test('review-classify unreviewed source lines', async (t) => {
     assert.match(out, / bulk=yes code-added=30 required=code-reviewer,delete-list,simplify,modern-ts-analyzer /);
   });
 
-  await t.test('big: 25 lines in src/useAuth.ts, a risk path, add security-review to the five', () => {
-    assert.match(classifyTranscript({ main: written('src/useAuth.ts', sourceLines(25)) }), bigSix);
+  await t.test('big: 25 lines in src/useAuth.ts, a risk path, list code-reviewer and the five Big members', () => {
+    assert.match(classifyTranscript({ main: written('src/useAuth.ts', sourceLines(25)) }), bigFive);
   });
 
   await t.test('quiet: 10 lines in src/useAuth.ts are under the floor', () => {
@@ -257,7 +257,7 @@ test('review-classify unreviewed source lines', async (t) => {
       ],
     });
     assert.match(out, / code-added=5 /);
-    assert.match(out, required([...four, ...trim]));
+    assert.match(out, required([...big, ...trim]));
   });
 
   await t.test('big: a placement-analyzer run after 200 lines clears placement-analyzer alone', () => {
@@ -301,13 +301,13 @@ test('review-classify unreviewed source lines', async (t) => {
 
   await t.test('skill member: a main-thread Skill security-review call after 25 lines in a risk path drops it from required and owed-files', () => {
     const before = classifyTranscript({ main: afterRisk() });
-    assert.match(before, bigSix);
+    assert.match(before, bigFive);
     assert.equal(owedFor(before, 'security-review'), 'src/useAuth.ts');
     const out = classifyTranscript({ main: afterRisk(plainRun('security-review')) });
-    assert.match(out, bigFive);
+    assert.match(out, bigFiveWithout('security-review'));
     assert.equal(owedFor(out, 'security-review'), undefined);
     assert.equal(owedFor(out, 'adversarial-reviewer'), 'src/useAuth.ts');
-    assert.match(classifyTranscript({ main: afterRisk([toolCall('Skill', { skill: 'plugin:security-review' }, { id: 'run', at: stamp(2) }), resultOf('run')]) }), bigFive);
+    assert.match(classifyTranscript({ main: afterRisk([toolCall('Skill', { skill: 'plugin:security-review' }, { id: 'run', at: stamp(2) }), resultOf('run')]) }), bigFiveWithout('security-review'));
   });
 
   const skillTwins = [
@@ -320,14 +320,14 @@ test('review-classify unreviewed source lines', async (t) => {
   for (const [name, main] of skillTwins) {
     await t.test(`skill member twin: ${name} leaves security-review listed and owed`, () => {
       const out = classifyTranscript({ main });
-      assert.match(out, bigSix);
+      assert.match(out, bigFive);
       assert.equal(owedFor(out, 'security-review'), 'src/useAuth.ts');
     });
   }
 
   await t.test('skill member twin: a Skill call inside a subagent clears nothing', () => {
     const out = classifyTranscript({ main: afterRisk(), agents: { 'agent-s1.jsonl': () => plainRun('security-review') } });
-    assert.match(out, bigSix);
+    assert.match(out, bigFive);
     assert.equal(owedFor(out, 'security-review'), 'src/useAuth.ts');
   });
 

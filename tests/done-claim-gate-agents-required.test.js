@@ -7,7 +7,7 @@ const path = require('node:path');
 const { tmpDir, LEARN_SKIP, nextSeq, runWithResults } = require('./helpers/done-claim-gate');
 const {
   stamp, sourceLines, withCatch, CLAIM, NOT_RUN, scratchRepo, writeOf, dispatchOf, skillOf, resultOf, checked, committed, shipped, landed,
-  agentFeedback, opts, blocked, quiet, AGENT_MEMBERS, ALL_NAMES, BIG_NAMES, SIX_NAMES, withTrim, trimRuns, allRuns, bigDispatches,
+  agentFeedback, opts, blocked, quiet, AGENT_MEMBERS, ALL_NAMES, BIG_NAMES, withTrim, trimRuns, allRuns, bigDispatches,
 } = require('./helpers/done-claim-gate-agents');
 
 test('done-claim gate: required review agents', async (t) => {
@@ -33,17 +33,18 @@ test('done-claim gate: required review agents', async (t) => {
     quiet(runWithResults(CLAIM, [declared, dispatchOf('code-reviewer', stamp(2)), dispatchOf('reuse-analyzer', stamp(2)), ...trimRuns(stamp(2)), checked(stamp(3))], opts(repo)));
   });
 
-  await t.test('a claim over 200 unreviewed lines with code-reviewer dispatched is blocked for the four Big members alone', () => {
+  await t.test('a claim over 200 unreviewed lines with code-reviewer dispatched is blocked for the five Big members alone', () => {
     const repo = scratchRepo();
     const big = writeOf(repo, 'impl.ts', sourceLines(200), stamp(1));
     const fires = runWithResults(CLAIM, [big, dispatchOf('code-reviewer', stamp(2)), checked(stamp(3))], opts(repo));
     blocked(fires, BIG_NAMES);
     const message = fires.stderr.split('\n').find((line) => NOT_RUN.test(line));
-    assert.doesNotMatch(message.split(':')[0], /code-reviewer|security-review/);
+    assert.doesNotMatch(message.split(':')[0], /code-reviewer/);
+    assert.match(message.split(':')[0], /security-review/);
     assert.match(message, /Give each everything written since its last run, never the last commit alone\.$/);
   });
 
-  await t.test('a claim over 200 lines is quiet once code-reviewer and the four Big members ran after the write', () => {
+  await t.test('a claim over 200 lines is quiet once code-reviewer and the five Big members ran after the write', () => {
     const repo = scratchRepo();
     quiet(runWithResults(CLAIM, [writeOf(repo, 'impl.ts', sourceLines(200), stamp(1)), ...allRuns(stamp(2)), checked(stamp(3))], opts(repo)));
   });
@@ -51,8 +52,8 @@ test('done-claim gate: required review agents', async (t) => {
   await t.test('a claim over 25 lines in a risk path adds security-review, cleared by a finished main-thread Skill call alone', () => {
     const repo = scratchRepo();
     const written = writeOf(repo, 'src/useAuth.ts', sourceLines(25), stamp(1));
-    const agents = allRuns(stamp(2));
-    blocked(runWithResults(CLAIM, [written, checked(stamp(3))], opts(repo)), SIX_NAMES);
+    const agents = allRuns(stamp(2), 'security-review');
+    blocked(runWithResults(CLAIM, [written, checked(stamp(3))], opts(repo)), ALL_NAMES);
     const typedLines = `${CLAIM}\nsecurity-review: 0 findings\nadversarial-reviewer: skip — reviewed by hand`;
     blocked(runWithResults(typedLines, [written, ...agents, checked(stamp(3))], opts(repo)), 'security-review');
     blocked(runWithResults(CLAIM, [written, ...agents, dispatchOf('security-review', stamp(2)), checked(stamp(3))], opts(repo)), 'security-review');
@@ -64,7 +65,7 @@ test('done-claim gate: required review agents', async (t) => {
   await t.test('a Skill call before the last write, an errored one and an unfinished one clear nothing', () => {
     const repo = scratchRepo();
     const written = writeOf(repo, 'src/useAuth.ts', sourceLines(25), stamp(1));
-    const agents = allRuns(stamp(2));
+    const agents = allRuns(stamp(2), 'security-review');
     blocked(runWithResults(CLAIM, [skillOf('security-review', stamp(0)), written, ...agents, checked(stamp(3))], opts(repo)), 'security-review');
     const errored = [skillOf('security-review', stamp(2), 'skill-sr', false), resultOf('skill-sr', true, stamp(2))];
     blocked(runWithResults(CLAIM, [written, ...agents, ...errored, checked(stamp(3))], opts(repo)), 'security-review');
@@ -89,7 +90,7 @@ test('done-claim gate: required review agents', async (t) => {
     });
     const dispatches = AGENT_MEMBERS.filter((member) => member !== without).map((member) => dispatchOf(member, stamp(2), undefined, !(linked && member === 'placement-analyzer')));
     const link = linked ? [resultOf('dispatch-placement-analyzer', false, stamp(2), 'done\nagentId: r1 (use SendMessage to continue)')] : [];
-    return [...writes, ...dispatches, ...trimRuns(stamp(2)), ...link, checked(stamp(3))];
+    return [...writes, ...dispatches, skillOf('security-review', stamp(2)), ...trimRuns(stamp(2)), ...link, checked(stamp(3))];
   };
   const TWO_FILES = [['a.ts', 200], ['b.ts', 200]];
 

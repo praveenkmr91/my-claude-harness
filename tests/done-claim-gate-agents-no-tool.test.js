@@ -24,7 +24,7 @@ test('done-claim gate: review agents on no-tool claims and claim wording', async
     for (const text of ['Not done yet.', 'Step 3 done.', 'The submission works.', 'The work isn\'t complete.', 'The work is not complete.']) quiet(reply(text));
   });
 
-  await t.test('"Done" on a no-tool turn over 300 uncovered lines is blocked naming exactly the eight members; runs after the write are quiet', () => {
+  await t.test('"Done" on a no-tool turn over 300 uncovered lines is blocked naming exactly the nine members; runs after the write are quiet', () => {
     const repo = scratchRepo();
     const turn = (...runs) => runWithResults('Done.', [writeOf(repo, 'impl.ts', sourceLines(300), stamp(1)), ...runs, { prompt: 'next', timestamp: stamp(3) }], opts(repo));
     blocked(turn(), ALL_NAMES);

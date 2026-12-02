@@ -1,5 +1,5 @@
 # Hook JSON on stdin (it may also carry review_base, the sha before a builder step, review_scope=report for a REPORT and review_harden=typed when the prompt names harden, all set by done-claim-gate.sh), <review-joins> line out. done-claim-gate.sh parses verb=, lenses=, required= (matched as `code-added=<n> required=`) and owed-files= — keep those keys. first-run= (after required= and effort=) lists the required members that have never finished a run; enforce-subagent-model.sh reads it.
-# required= is the only clearing path: a write to a code file outside TEST_FILE_ANY, in the session's repo or any other git repo, is cleared for a member by a finished, non-errored main-thread run of that member started after the write and shown the file; every run up to this call counts. code-reviewer is owed at 20+ uncleared lines, silent-failure-hunter and type-design-analyzer at 20+ when their own uncleared web text holds their signal, and those two plus placement-analyzer and adversarial-reviewer when the 20+ reach 200 or a path is high-risk; security-review is owed at 20+ lines only with a high-risk path. reuse-analyzer and comment-analyzer are owed at 20+ on their own signal alone, never by size. The trim members are owed at 20+ lines too: delete-list and simplify always, modern-ts-analyzer at 20+ web lines, shortcut-debt when the uncleared web text holds a `shortcut:` marker; once one of the first three has cleared 20 lines it is owed again only at 50 lines written after its last run. security-review, delete-list, simplify and shortcut-debt run as main-thread Skill calls, the rest as agents; simplify counts as run only once four general-purpose agents started after its Skill call have finished. review_scope=report lists only the members the Big rule owes. owed-files= names each owed member's uncleared files, as `member,member:file,file` entries joined by `;`.
+# required= is the only clearing path: a write to a code file outside TEST_FILE_ANY, in the session's repo or any other git repo, is cleared for a member by a finished, non-errored main-thread run of that member started after the write and shown the file; every run up to this call counts. code-reviewer is owed at 20+ uncleared lines, silent-failure-hunter and type-design-analyzer at 20+ when their own uncleared web text holds their signal, and those two plus placement-analyzer, adversarial-reviewer and security-review when the 20+ reach 200 or a path is high-risk (on a REPORT, security-review only for a high-risk path). pr-test-analyzer is owed at 20+ lines of TS, JS or Vue in a repo whose package.json has a test script. reuse-analyzer and comment-analyzer are owed at 20+ on their own signal alone, never by size. The trim members are owed at 20+ lines too: delete-list and simplify always, modern-ts-analyzer at 20+ web lines, shortcut-debt when the uncleared web text holds a `shortcut:` marker; once one of the first three has cleared 20 lines it is owed again only at 50 lines written after its last run. security-review, delete-list, simplify and shortcut-debt run as main-thread Skill calls, the rest as agents; simplify counts as run only once four general-purpose agents started after its Skill call have finished. review_scope=report lists only the members the Big rule owes. owed-files= names each owed member's uncleared files, as `member,member:file,file` entries joined by `;`.
 import functools
 import glob
 import json
@@ -62,8 +62,10 @@ BIG_MEMBERS = ('silent-failure-hunter', 'type-design-analyzer', 'placement-analy
 SIGNAL_MEMBERS = ('reuse-analyzer', 'comment-analyzer')
 TRIM_MEMBERS = ('delete-list', 'simplify', 'modern-ts-analyzer', 'shortcut-debt')
 RERUN_FLOOR_MEMBERS = ('delete-list', 'simplify', 'modern-ts-analyzer')
-OWED_MEMBERS = ('code-reviewer',) + BIG_MEMBERS + SIGNAL_MEMBERS + TRIM_MEMBERS
+OWED_MEMBERS = ('code-reviewer',) + BIG_MEMBERS + SIGNAL_MEMBERS + TRIM_MEMBERS + ('pr-test-analyzer',)
 SKILL_MEMBERS = ('security-review', 'delete-list', 'simplify', 'shortcut-debt')
+# Members that count only their own kind of file: legacy-idiom review reads web code, test coverage reads files a spec can cover.
+MEMBER_FILES = {'modern-ts-analyzer': WEB_FILE, 'pr-test-analyzer': TESTABLE_FILE}
 SIMPLIFY_AGENTS = 4
 
 
@@ -324,7 +326,7 @@ def scan_transcript(top, main):
         written = sum(len(s.splitlines()) for s in new)
         if written and not TEST_FILE_ANY.search(rel):
             for member in OWED_MEMBERS:
-                if member == 'modern-ts-analyzer' and not WEB_FILE.search(rel):
+                if member in MEMBER_FILES and not MEMBER_FILES[member].search(rel):
                     continue
                 if cleared(ts, repo, rel, spelled, runs[member]):
                     # A file gone from disk clears unchecked, so it is no proof the member reviewed anything.
@@ -413,8 +415,12 @@ def member_owed(member, paths, text, report_scope, harden_asked):
         return not report_scope
     if member == 'shortcut-debt':
         return not report_scope and 'shortcut:' in text
+    # A builder REPORT keeps it to a high-risk path; the done claim over 200 lines owes it whatever the path.
     if member == 'security-review':
-        return bool(risky_paths(paths))
+        return bool(risky_paths(paths)) if report_scope else big_owed(paths)
+    # Only a repo whose package.json has a test script: a missing-tests nag where no suite runs is noise.
+    if member == 'pr-test-analyzer':
+        return not report_scope and any(has_test_script(repo) for repo in {repo for repo, _ in paths})
     signalled = not report_scope and member in signals(text)
     return signalled if member in SIGNAL_MEMBERS else big_owed(paths) or signalled
 

@@ -35,8 +35,8 @@ case "$member" in
     if [ "$override" != "true" ] && [ -z "$effort" ]; then
       deny "\"$member\" was dispatched with no effort: a review dispatch names its effort. Resend with an effort input; the Effort bullet of ~/.claude/review-routing.md sets the level."
     fi
-    # The classifier costs ~0.7 s, so every cheaper exit comes first (pr-test-analyzer is never owed); its failure lets the dispatch through.
-    if [ "$override" != "true" ] && [ "$member" != pr-test-analyzer ] && [ -z "$agent_id" ] && { [ "$effort" = low ] || [ "$effort" = medium ]; } && [ -r "$transcript" ]; then
+    # The classifier costs ~0.7 s, so every cheaper exit comes first; its failure lets the dispatch through.
+    if [ "$override" != "true" ] && [ -z "$agent_id" ] && { [ "$effort" = low ] || [ "$effort" = medium ]; } && [ -r "$transcript" ]; then
       joins=$(python3 -B "$(exec dirname "${BASH_SOURCE[0]}")/review-classify.py" <<<"$input" 2>/dev/null)
       # Last match: `high-risk=` prints raw paths ahead of this key (see commit-review-notice.sh).
       first_run=$(grep -oE 'first-run=[^ >]+' <<<"$joins" | tail -1)

@@ -582,6 +582,21 @@ test.describe('subagent tier hook', () => {
       assert.equal(verdict(dispatch({ transcriptPath: ranThenOwed }), repo), 'inherit');
     });
 
+    const testRunnerRepo = fs.realpathSync(fs.mkdtempSync(path.join(tmpDir, 'repo-tests-')));
+    execFileSync('git', ['init', '-q'], { cwd: testRunnerRepo, env: gitFreeEnv });
+    fs.writeFileSync(path.join(testRunnerRepo, 'package.json'), JSON.stringify({ scripts: { test: 'vitest run' } }));
+    const testRunnerWrite = transcriptOf('owed-test-runner', [
+      assistant(1, { type: 'tool_use', id: 'write-tr', name: 'Write', input: { file_path: path.join(testRunnerRepo, 'impl.ts'), content: source } }),
+    ]);
+
+    test('pr-test-analyzer at low effort, owed in a repo with a test script -> deny', () => {
+      assert.equal(verdict(payload({ subagentType: 'pr-test-analyzer', transcriptPath: testRunnerWrite, effort: 'low' }), testRunnerRepo), 'deny');
+    });
+
+    test('pr-test-analyzer at low effort in a repo with no test script, so not owed -> not denied', () => {
+      assert.equal(verdict(payload({ subagentType: 'pr-test-analyzer', transcriptPath: neverRan, effort: 'low' }), repo), 'inherit');
+    });
+
     test('low effort after an earlier dispatch that errored -> deny', () => {
       assert.equal(verdict(dispatch({ transcriptPath: errored }), repo), 'deny');
     });

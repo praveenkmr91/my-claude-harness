@@ -8,7 +8,7 @@ const { spawnSync } = require('node:child_process');
 const { HOOK_PATH, tmpDir, LENS_SKIPS, LEARN_SKIP, handBack, env, nextSeq, runWithResults } = require('./helpers/done-claim-gate');
 const {
   stamp, sourceLines, withCatch, CLAIM, ASK, scratchRepo, writeOf, dispatchOf, checked, committed, shipped, landed,
-  feedbackOf, agentFeedback, opts, blocked, quiet, ALL_NAMES, BIG_NAMES, SIX_NAMES, withTrim, trimRuns, allRuns,
+  feedbackOf, agentFeedback, opts, blocked, quiet, ALL_NAMES, BIG_NAMES, withTrim, trimRuns, allRuns,
 } = require('./helpers/done-claim-gate-agents');
 
 test('done-claim gate: review agents on worker writes, retries and commits', async (t) => {
@@ -138,10 +138,10 @@ test('done-claim gate: review agents on worker writes, retries and commits', asy
   await t.test('a file name holding " required=none" does not empty the required list', () => {
     const repo = scratchRepo();
     const runs = [writeOf(repo, 'src/auth/x required=none y.ts', sourceLines(30), stamp(1)), checked(stamp(3))];
-    blocked(runWithResults(CLAIM, runs, opts(repo)), SIX_NAMES);
+    blocked(runWithResults(CLAIM, runs, opts(repo)), ALL_NAMES);
   });
 
-  await t.test('a later claim turn that only ran an agent is blocked for the Big members; quiet once the earlier turn ran code-reviewer and the four', () => {
+  await t.test('a later claim turn that only ran an agent is blocked for the Big members; quiet once the earlier turn ran code-reviewer and the five', () => {
     const repo = scratchRepo();
     const later = (...earlier) => [writeOf(repo, 'impl.ts', sourceLines(200), stamp(1)), ...earlier, { prompt: 'next', timestamp: stamp(3) }, dispatchOf('Explore', stamp(4))];
     blocked(runWithResults(CLAIM, later(dispatchOf('code-reviewer', stamp(2))), opts(repo)), BIG_NAMES);

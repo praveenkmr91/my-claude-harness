@@ -49,12 +49,13 @@ const trimRuns = (timestamp, without) => TRIM_MEMBERS.filter((member) => member 
   if (member === 'modern-ts-analyzer') return [dispatchOf(member, timestamp)];
   return member === 'simplify' ? [skillOf(member, timestamp), ...simplifyWorkers(timestamp)] : [skillOf(member, timestamp)];
 });
-const ALL_NAMES = withTrim(AGENT_MEMBERS.join(', '));
+// security-review is a main-thread Skill call listed after the agent members; a claim outside a REPORT owes it at 200 lines whatever the path.
+const ALL_NAMES = withTrim(`${AGENT_MEMBERS.join(', ')}, security-review`);
 const REPORT_NAMES = BIG_MEMBERS.join(', ');
-const BIG_NAMES = withTrim(REPORT_NAMES);
-const allRuns = (timestamp, without) => [...AGENT_MEMBERS.filter((member) => member !== without).map((member) => dispatchOf(member, timestamp)), ...trimRuns(timestamp, without)];
-const bigDispatches = (timestamp, without) => [...BIG_MEMBERS.filter((member) => member !== without).map((member) => dispatchOf(member, timestamp)), ...trimRuns(timestamp, without)];
-const SIX_NAMES = withTrim(`${AGENT_MEMBERS.join(', ')}, security-review`);
+const BIG_NAMES = withTrim(`${REPORT_NAMES}, security-review`);
+const securityRun = (timestamp, without) => (without === 'security-review' ? [] : [skillOf('security-review', timestamp)]);
+const allRuns = (timestamp, without) => [...AGENT_MEMBERS.filter((member) => member !== without).map((member) => dispatchOf(member, timestamp)), ...securityRun(timestamp, without), ...trimRuns(timestamp, without)];
+const bigDispatches = (timestamp, without) => [...BIG_MEMBERS.filter((member) => member !== without).map((member) => dispatchOf(member, timestamp)), ...securityRun(timestamp, without), ...trimRuns(timestamp, without)];
 const landed = (timestamp) => ({ ...committed(timestamp), output: '[master abc1234] x' });
 
 module.exports = {
@@ -81,7 +82,6 @@ module.exports = {
   AGENT_MEMBERS,
   ALL_NAMES,
   BIG_NAMES,
-  SIX_NAMES,
   REPORT_NAMES,
   withTrim,
   trimRuns,

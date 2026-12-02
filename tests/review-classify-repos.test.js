@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const {
-  tmpDir, env, stamp, sourceLines, withCatch, toolCall, writeOf, classifyTranscript, linkedRun, reviewer, owedFor, withTrim, trimRuns, trimReviewer, bigSix,
+  tmpDir, env, stamp, sourceLines, withCatch, toolCall, writeOf, classifyTranscript, linkedRun, reviewer, owedFor, withTrim, trimRuns, trimReviewer, bigFive,
 } = require('./helpers/review-classify');
 
 test('review-classify writes outside the session repo', async (t) => {
@@ -122,7 +122,7 @@ test('review-classify writes outside the session repo', async (t) => {
   });
 
   await t.test('risk reads the path inside the other repo: a high-risk file there owes the Big members and security-review', () => {
-    assert.match(classifyTranscript({ main: writeIn(otherRepo(), 'src/auth/login.ts') }), bigSix);
+    assert.match(classifyTranscript({ main: writeIn(otherRepo(), 'src/auth/login.ts') }), bigFive);
   });
 
   await t.test('quiet: a repo whose own directory name is a risk word flags nothing', () => {

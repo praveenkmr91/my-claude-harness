@@ -123,9 +123,10 @@ const withTrim = (members) => required([...members, ...trim]);
 const simplifyWorkers = ({ at = 2, count = 4 } = {}) => Array.from({ length: count }, (_, i) => plainRun('general-purpose', { id: `simplify-worker-${i}`, at })).flat();
 const trimRuns = ({ at = 2 } = {}) => trim.flatMap((member) => [...linkedRun(member, { id: `trim-${member}`, agent: 'trim', at }), ...(member === 'simplify' ? simplifyWorkers({ at }) : [])]);
 const trimReviewer = (shown) => reviewer(shown, { agent: 'trim' });
-const bigFive = required(['code-reviewer', ...four, ...trim]);
-const bigSix = required(['code-reviewer', ...four, 'security-review', ...trim]);
-const bigFiveWithout = (member) => required(['code-reviewer', ...four.filter((m) => m !== member), ...trim]);
+// The Big rule's five members: the four agents, then the security-review Skill.
+const big = [...four, 'security-review'];
+const bigFive = required(['code-reviewer', ...big, ...trim]);
+const bigFiveWithout = (member) => required(['code-reviewer', ...big.filter((m) => m !== member), ...trim]);
 
 module.exports = {
   written,
@@ -141,8 +142,8 @@ module.exports = {
   simplifyWorkers,
   trimRuns,
   trimReviewer,
+  big,
   bigFive,
-  bigSix,
   bigFiveWithout,
   HOOK_PATH,
   tmpDir,
