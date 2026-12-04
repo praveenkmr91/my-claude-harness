@@ -34,7 +34,7 @@ Findings:
 - Score 0-100 before reporting. Pre-existing / linter-catchable / stylistic-not-in-CLAUDE.md / nitpick → 0-50; real defect with a concrete failure scenario → 75-100.
 - Report ≥75 only; one line "N findings below threshold suppressed".
 - Each finding = observation, impact, suggestion.
-- Findings routed to a named peer session: every later recheck on that work goes there unasked.
+- Findings routed to a named peer session: every later recheck on that work goes there unasked. Work in another repo or a builder session's is reviewed there, the first review included: ask Praveen for that session before dispatching here.
 - Pre-existing debt: Critical (incident or security path) → report, tag pre-existing, never silently fix; High (blocks current work / recurs weekly) → one line; Medium/Low → suppressed count.
 - Refactor recommendation needs a trigger (region touched 3+ times for bugs, 3+ duplicates, >3 mocks to test, planned work depends on it) and a behavioral-equivalence check; ugly-but-correct outside the change path → leave, say so.
 </review-routing>
