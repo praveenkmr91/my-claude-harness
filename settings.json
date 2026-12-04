@@ -1,7 +1,8 @@
 {
   "env": {
     "ENABLE_CODE_SECURITY_REVIEW": "0",
-    "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS": "100000"
+    "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS": "100000",
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "400000"
   },
   "attribution": {
     "commit": "",
