@@ -17,7 +17,6 @@ Owns deliberate `enabledPlugins` decisions in `~/.claude/settings.json`. Check h
 | `security-guidance@claude-plugins-official` | Pattern-only: `env.ENABLE_CODE_SECURITY_REVIEW="0"` disables its Opus Stop/commit review (secret-leak bug `anthropics/claude-code#90010`). Verify after restart: `~/.claude/security/log.txt` gains no `Stop hook:` lines. Revert when #90010 closes. Narrower: `ENABLE_STOP_REVIEW=0` (keeps commit review, same leak surface); kill switch `SECURITY_GUIDANCE_DISABLE=1`. |
 | `commit-commands@claude-plugins-official` | Only `/clean_gone` earns it; `/commit` conflicts with never-commit-without-approval. Revisit if it misfires. |
 | `claude-hud@claude-hud` | Pure `statusLine`, zero context cost. Rollback = disable + write a new `statusLine`. Subagent effort comes from upstream `display.showAgentEffort` (0.12.0+, #815), on in `plugins/claude-hud/config.json`. |
-| `compact-nudge@claude-toolbelt` | `/clear` or `/compact` nudge by context size; holds one typed cold-cache prompt (resend passes). Cache copy patched: hand-backs, task notifications and peer-session messages pass; `tests/compact-nudge.test.js` fails if a reinstall reverts it. Auto-update off: re-read its hook before updating. |
 | `cc-plugin-you-should-know@builtin` | Added by a Claude Code update. Kept for its "Heads up" risk notices. |
 
 ## Tombstones (`false`, kept installed) — deliberate, do NOT "clean up"
@@ -38,6 +37,7 @@ Owns deliberate `enabledPlugins` decisions in `~/.claude/settings.json`. Check h
 |---|---|
 | voltagent-lang@voltagent-subagents | `/plugin marketplace add VoltAgent/awesome-claude-code-subagents` |
 | chrome-devtools-plugins marketplace | `/plugin marketplace add ChromeDevTools/chrome-devtools-mcp` |
+| compact-nudge@claude-toolbelt (+ marketplace) — status-line context bar, cache timer, idle compaction and 400k auto-compact already cover it | `/plugin marketplace add Malo-T/claude-toolbelt` |
 | ralph-loop | `/plugin` (native `/loop` covers it) |
 | warp@claude-code-warp | `/plugin marketplace add warpdotdev/claude-code-warp` |
 | GSD suite (local skills/agents/hooks, not a plugin) | reinstall from upstream |
