@@ -82,6 +82,27 @@ test('hydrogen context hook', async (t) => {
     assert.equal(run(call(sessionId, themedRepo)), '');
   });
 
+  const DATA = SECTIONS.find((section) => section.heading === '## Data & caching');
+  const WORKFLOWS = SECTIONS.find((section) => section.heading === '## Workflows');
+
+  await t.test('a call naming useDocumentsSearch or xmlToJson alone injects Data & caching', () => {
+    for (const symbol of ['useDocumentsSearch', 'xmlToJson']) {
+      const context = contextOf(run(callNaming(newSession(), themedRepo, symbol)));
+      assert.deepEqual(sectionsIn(context), [DATA], symbol);
+    }
+  });
+
+  await t.test('a workflow API path alone injects Workflows', () => {
+    const context = contextOf(run(callNaming(newSession(), themedRepo, '/v1.0/workflows/onboarding/schema')));
+    assert.deepEqual(sectionsIn(context), [WORKFLOWS]);
+  });
+
+  await t.test('near-twins of the new trigger words inject nothing', () => {
+    for (const pattern of ['useDocuments', 'jsonToXml', 'workflows', '.github/workflows/ci.yml']) {
+      assert.equal(run(callNaming(newSession(), themedRepo, pattern)), '', pattern);
+    }
+  });
+
   await t.test('a call in a repo without Hydrogen injects nothing', () => {
     assert.equal(run(call(newSession(), plainRepo)), '');
   });
@@ -168,6 +189,28 @@ test('hydrogen context hook', async (t) => {
       assert.notEqual(out, '');
       assert.ok(Buffer.byteLength(out) < OUTPUT_CEILING, `emits ${Buffer.byteLength(out)} bytes, ceiling ${OUTPUT_CEILING}`);
       assert.deepEqual(leftOutNames(contextOf(out)), []);
+    });
+  }
+
+  const sectionCases = [...fs.readFileSync(HOOK_PATH, 'utf8').matchAll(/^case "\$IN" in (.+)\) inject \w+ '(## [^']+)' ;; esac$/gm)].map(
+    ([, patterns, heading]) => ({ heading, words: patterns.split('|').map((pattern) => pattern.replace(/^\*|\*$/g, '')) }),
+  );
+  assert.deepEqual(sectionCases.map((sectionCase) => sectionCase.heading), SECTIONS.map((section) => section.heading));
+
+  // Adding a bare /workflows/ to the first check would inject Workflows on every .github/workflows/ read.
+  const STOPPED_WHEN_ALONE = ['/workflows/'];
+
+  for (const { heading, words } of sectionCases) {
+    await t.test(`each trigger word of ${heading.slice(3)} alone gets past the first check`, () => {
+      for (const word of words) {
+        const out = run(callNaming(newSession(), themedRepo, word));
+        if (STOPPED_WHEN_ALONE.includes(word)) {
+          assert.equal(out, '', word);
+          continue;
+        }
+        assert.notEqual(out, '', word);
+        assert.ok(contextOf(out).split('\n').some((line) => line.startsWith(heading)), word);
+      }
     });
   }
 });

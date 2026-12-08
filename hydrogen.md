@@ -33,11 +33,11 @@ Prefer the Hydrogen wrapper over the raw lib even when that lib is a direct dep 
 - So new keys render as the raw key string (`common.skip-to-content`) in any environment whose backend resourceset isn't updated yet — **expected, not a frontend bug**. Verify the JSX composition is right and move on.
 
 ## On-demand reference — `~/.claude/hydrogen-reference.md`
-Seven domain sections live there, plus §hera pointers (never injected — Read on symptom). `hooks/hydrogen-context.sh` injects the matching domain section once per session when a tool call touches its symbols; when reasoning about a domain without such a call, Read that section yourself before asserting anything.
+Seven domain sections live there, plus §hera pointers. `hooks/hydrogen-context.sh` injects the matching domain section once per session when a tool call touches its symbols; when reasoning about a domain without such a call, Read that section yourself before asserting anything.
 - **Ejection** — eject vs in-place fork, two-commit flow, `@teambit` residue, nested-singleton `resolve.dedupe` trap.
 - **Layouts & widget boundaries** — list/detail = separate widgets, `StepContent`/`ProcessContent`/`Content` pairing, no controlled accordion exists.
 - **Workflows** — `ProtectRoutes` blocks Back and a router holds ONE blocker, per-workflow milestones, status `errors[]`/`isCancelable`, frozen `dataSource`, name bound at hook-init, process-state seams, custodian-onboarding exemplar. Engine-side contract (payload envelope, `/status` shape, `/schema`, cancel) is owned by hera — consume, never copy: `~/Documents/projects/hera/.claude/skills/workflow/references/payload-envelope-and-types.md`.
-- **Data & caching** — hooks that ignore their props, `keepPreviousData` gating, `cacheTime:0` 404 latch trap.
+- **Data & caching** — hooks that ignore their props, `keepPreviousData` gating, `cacheTime:0` 404 latch trap, `xmlToJson` name wrapping, `useDocumentsSearch` `select` trap.
 - **Theming** — `getColor` on a token the theme lacks paints black, with no tsc or lint error.
 - **Tables** — one `FieldsType[]` for columns and filter, raw rows, `customCells` may use hooks (desktop), filter seeding, `onSort` raw, page reset rules.
 - **Forms** — `isSubmit`, stale `formRef`, `listKeyDataSource`, no form arrays in `HydrogenFormsContext`, `TextfieldWrap` prop leaks, `DecimalInput` clear→0 coercion.

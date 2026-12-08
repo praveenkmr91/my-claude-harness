@@ -185,12 +185,12 @@ Measured harness friction, parked. One entry per item: the evidence, why it is n
 - **Fix:** extend the one pattern the new shape belongs to, as was done for bulk staging behind `-C`. The full rewrite only when several shapes turn up.
 - **Worth it when:** a transcript shows a missed shape staging, pushing or deleting something it should not have.
 
-### Hydrogen reference cites three widgets the monorepo does not hold, and the map predates the audit date
+### Hera's component map predates the Hydrogen audit date
 
-- **Evidence:** `plans/usage-fixes.research.md` row H5: `ls -d ~/Documents/projects/hydrogen/hydrogen/widgets/*/*` holds no `maturing-bonds`, `compliance-breach` or `funds-list`, which `hydrogen-reference.md` cites under `widgets/wealth`. `hydrogen.md:5` dates the last full audit 2026-07-09, while hera's last commit to `hydrogen-component-map.json` is 2026-03-17, though the audit tripwire requires regenerating the map.
-- **Why parked:** a consuming app may hold the three widgets, which the monorepo alone cannot settle.
-- **Fix:** locate each widget in the apps or delete its citation, then re-date the audit.
-- **Worth it when:** a session follows one of the three citations to nothing.
+- **Evidence:** `hydrogen.md:5` dates the last full audit 2026-07-09, while hera's last commit to `hydrogen-component-map.json` is 2026-03-17, though the audit tripwire requires regenerating the map.
+- **Why parked:** regenerating the map is a hera run, outside the fix that removed the three widget citations.
+- **Fix:** regenerate the map with hera's `/generate-component-map`, then re-date the audit.
+- **Worth it when:** a map lookup names a package or prop the installed version lacks.
 
 ### react-best-practices keeps rules that contradict code-craft.md
 
