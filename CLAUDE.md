@@ -17,7 +17,7 @@
 - **A reviewer's finding is a claim — check it at source before folding or relaying.** Peer, subagent, advisor, cold read: read the cited `file:line` or re-run the probe; unchecked, it reaches me labelled unverified. An options list claims completeness: seek the simpler existing pattern it missed. A fold that settles an Open item comes to me as a proposal; any other behaviour fold is made and listed as a pick.
 
 ## Code craft — write like a human, not vibe-coded
-- **Rules live in `~/.claude/code-craft.md`** (placement, layering, lifecycle, fixtures and style), injected on the first Read, Write or Edit of a source file in each thread.
+- **Rules live in `~/.claude/code-craft.md`**, injected on the first Read, Write or Edit of a source file in each thread.
 
 ## Before claiming done
 - **After every code change:** run linter + type checker first. The ticket's example IS the acceptance test: replay it at runtime, in its environment, before claiming fixed; deploy-gated, it runs on "deployed", first. Can't pass under the chosen design → design finding before shipping.
@@ -28,18 +28,18 @@
 - **Rules live in `~/.claude/committing.md`**, injected on the first git command (subagent: git write).
 
 ## Delegating
-- **Subagent:** open-ended research (3+ queries), specialized fits (Explore, implementer, checker, external-io, browser-verifier, dfs-/hydrogen-lookup, code-reviewer), 2+ independent parallel investigations. A bare `general-purpose` inherits the session tier; dispatch a declared cheap agent.
+- **Subagent:** open-ended research (3+ queries), specialized fits, 2+ independent parallel investigations. A bare `general-purpose` inherits the session tier; dispatch a declared cheap agent.
 - **Direct tool:** known target (file path → Read, symbol → Grep), ≤3 calls per question, all rounds counted; a 4th → Explore (`checker` for a known grep).
-- **Model tier by work KIND.** Brain work and design-carrying code → Opus+; approved-plan steps and bulk sweeps → Sonnet `implementer`; no-judgment → Haiku `checker` (lint + tsc stay direct); external tools per `~/.claude/external-io.md`, injected on the first MCP, `gh` or `curl` call; Fable never codes: `implementer` on yes; harness advisor (skip on Fable sessions) before every plan (`plan-review.md`), before irreversible/architectural commitments. Spec `~/.claude/subagent-tiers.md`, injected on the first Agent call; `hooks/enforce-subagent-model.sh` enforces.
-- **Never stop or reshape in-flight work on inferred intent.** A running agent or task stops only on an explicit "stop" / "kill" / "cancel"; a request about what comes next (fresh session, new plan, handoff) gets the running list and "stop or let it finish?". A question about pace or size gets an answer: review depth, scope and a peer's instructions change only on his pick. TaskStop discards an agent's work: stop one by SendMessage "stop and report what you have", TaskStop only on a typed "kill" / "discard" or after that report. A stray port holder stops by PID from `lsof -tiTCP:<port> -sTCP:LISTEN`, never a pattern kill.
+- **Model tier by work KIND.** Brain work and design-carrying code → Opus+; approved-plan steps and bulk sweeps → Sonnet `implementer`; no-judgment → Haiku `checker` (lint + tsc stay direct); external tools per `~/.claude/external-io.md`, injected on the first MCP, `gh` or `curl` call; Fable never codes: `implementer` on yes; harness advisor (skip on Fable sessions) before every plan (`plan-review.md`), before irreversible/architectural commitments. Spec `~/.claude/subagent-tiers.md`, injected on the first Agent call.
+- **Never stop or reshape in-flight work on inferred intent.** A running agent or task stops only on an explicit "stop" / "kill" / "cancel"; a request about what comes next (fresh session, new plan, handoff) gets the running list and "stop or let it finish?". A question about pace or size gets an answer: review depth, scope and a peer's instructions change only on his pick. TaskStop discards an agent's work: stop one by SendMessage "stop and report what you have", TaskStop only on a typed "kill" / "discard" or after that report.
 - **Problem statement or handover for another session: `~/.claude/plan-build.md`'s handoff bullet owns its shape.**
 - **Peer sessions: `~/.claude/peer-sessions.md` owns roles and the channel**, injected on the first SendMessage; Read it before acting on a received peer message.
 
 ## Config & harness
-- **Editing `~/.claude` (rule docs, hooks, settings)? `~/.claude/harness.md` owns the maintenance rules** — `hooks/harness-context.sh` injects its Maintenance section on the first write under `~/.claude` each session.
+- **Editing `~/.claude` (rule docs, hooks, settings)? `~/.claude/harness.md` owns the maintenance rules**, injected on the first write there each session.
 - **Review depth: `~/.claude/review-routing.md` owns it** (hook-injected on review asks) — Big work runs its battery unasked.
 - **Classifier or hook denial = stop and ask, never route around.** Actual denials only; an anticipated block with a sanctioned exit (`ExitWorktree`) runs. Then: finish independent work, hand me the blocked actions, one command, stop; I retry via `/permissions`, auto-mode exit or `!`. An approval ask names the whole job in one go, with the fallback it may need (the record is gone, so a new one is created); a second ask for the same goal is a miss. My yes unblocks only that action: run, report, never re-ask; my typed ask still sets the plan. No smaller pieces or alternate tool unless the denial names the route; deleting this session's leftover files isn't routing around.
-- **`<private>…</private>` = use now, never persist.** Content inside the tags never lands in memory files, .remember/, CLAUDE.md, commits, or any artifact — reference it this session only.
+- **`<private>…</private>` = use now, never persist.** Content inside the tags never lands in memory files, .remember/, CLAUDE.md, commits, or any artifact.
 - **Ask before writing, moving or deleting outside the repo, or a file I placed.** Raise the concern first, then wait. A repo secret stays put, gitignored. Publishing to claude.ai Artifacts counts; an unasked visual goes to a local file and the reply gives the path.
 - **Repo work product lives in the repo**, where its convention puts it (find the precedent): handoff notes, asks to other teams, drafts others act on. Scratchpad = throwaway output only.
 
@@ -47,4 +47,5 @@
 - **zsh: quote grep globs** — `hooks/block-dangerous-git.sh` auto-quotes unquoted `--include=*`; an empty grep is unverified until the command exited 0.
 - **Lockfiles: never full-regen to clean** (deleting one is hook-denied). Lockfile diff far bigger than change = diff resolved-version set before trusting.
 - **Library APIs key on the installed version.** Every API claim cites `pkg@x.y.z` + source — none = lookup skipped. Lookup ladder: `~/.claude/library-docs.md`, injected on the first package import written, web search or docs fetch.
+- **Dev server: one per repo, on its configured port.** `lsof -tiTCP:<port> -sTCP:LISTEN` first, in its own call: this repo's server (by cwd) is reused; another holder: ask. Never a fallback port; a stray holder stops by PID, never a pattern kill.
 - **Browser verification** — `~/.claude/browser-verify.md`, injected on the first chrome-devtools call.

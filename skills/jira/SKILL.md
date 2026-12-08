@@ -12,6 +12,11 @@ description: Use before any Jira read or write through the Atlassian Rovo MCP â€
 - Re-read the ticket before drafting: someone may have answered or edited it since the last read.
 - The connector's deprecated-V1-endpoint notice is the organisation's to fix, not Praveen's. Never list it as his pending item or next step.
 
+## When to comment
+- **Finished work gets no comment** unless Praveen asks for one: no done note, no "fixed and verified" post. A comment is drafted only for a question or ask someone must act on, or to answer one raised on the ticket; with neither, say there is nothing to post. A done reply never lists a Jira comment as a next step.
+- **An ask that blocks the ticket being built goes on that ticket**, @mentioning the owner and citing their ticket by key. Another team's ticket is never written on.
+- **What is written to another team about their service stays at endpoint level,** a question and an ask as much as a defect report: what was sent, what came back and the identifiers (ids, correlation id, time), with no handler, stored-procedure or method names, even when read from their repo. A defect they own is reported, never diagnosed for them: no instructions on how to investigate or fix it, and a diagnosis or fix idea goes in only when Praveen asks for one, as one optional line.
+
 ## Every write waits for a yes to that exact change
 - Draft the comment in chat and post it only after a "post" or "yes" to that draft. "Proceed", "go" or "do what you need" about other work is not approval to post.
 - A question or confirmation request @mentions whoever must answer â€” the reporter by default (`getJiraIssue` `fields: ["reporter"]`; its `accountId` is the mention id), plus anyone it's addressed to; the draft shown for approval already carries the tag. An untagged question goes unseen.
