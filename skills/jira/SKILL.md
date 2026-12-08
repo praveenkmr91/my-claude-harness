@@ -35,6 +35,7 @@ description: Use before any Jira read or write through the Atlassian Rovo MCP �
 - A question names the exact value or state it needs and what we already hold, so an answer restating the known part does not close it. Screen text quoted in a comment is copied from the translations file, never paraphrased.
 - Praveen's "are you sure?" about a draft re-checks every question in it against those sources, never just the one he named.
 - Name the environment of every piece of evidence ("verified on dev"). A finding from another env than the one the ticket was raised in (dev data on a UAT bug) is not a question unless reproduced there.
+- A statement about the past ("it worked before X", "this broke after Y") goes in only with a sample from that time or the owner's own word. A cause inferred from timing, whether mine or Praveen's hedge ("must have"), stays out: the comment states what was sampled now and asks.
 - A comment that says something is fixed, or asks someone to retest, is drafted only after I ran that retest myself in the ticket's environment. A teammate's "done" is a claim until then. When the run needs an approval (a write on a shared environment), ask for it before drafting.
 - Plain comment → `contentFormat: "markdown"`.
 - @mention → `contentFormat: "adf"` with a mention node `{"type":"mention","attrs":{"id":"<accountId>","text":"@<Name>"}}`. The id comes from `lookupJiraAccountId` (`searchString`: name or email local part); never guess one.
