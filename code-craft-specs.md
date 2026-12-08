@@ -1,0 +1,5 @@
+# Code craft — specs (continues `code-craft.md`)
+
+- **Spec work is the minimum a change needs.** One reproducer per fix, red-gate fixes; no spec dedupe, helper hoisting or test-heuristic polish unless asked. A review or trim finding that is spec-only is skipped the same way, reported as one line "N spec-only findings skipped"; a spec proving a source fix from the same round still lands.
+- **A flaky test is a finding, not noise.** Before touching its assertion, measure what varies across repeats (sample positions, timings or state over a loop) and fix the cause; never poll, retry or widen a tolerance to turn it green. A layout check that flakes is usually a real shift caught mid-frame.
+- **A spec proves its branch, and moves with it.** A pending or failed case holds only its named read in that state and asserts once every other read settles (off a screen, nothing supplies that wait); one asserting at mount passes with its branch deleted. A refactor moving an order, fallback or gate re-adds its spec where it lands. Prove each once by breaking the code and watching the spec fail.

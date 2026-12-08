@@ -27,6 +27,7 @@ const RULE_DOCS = [
   'plugin-curation.md',
   'harness.md',
   'code-craft.md',
+  'code-craft-specs.md',
   'committing.md',
   'committing-worktrees.md',
   'peer-sessions.md',

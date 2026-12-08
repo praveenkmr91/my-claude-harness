@@ -265,6 +265,17 @@ test('inject-once hook', async (t) => {
     assert.equal(worktrees.if, main.if);
   });
 
+  await t.test('one hook group holds both code-craft docs', () => {
+    const groups = Object.values(JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf8')).hooks).flat();
+    const craftGroups = groups.filter((group) => group.hooks.some((h) => /inject-once\.sh code-craft\.md /.test(h.command)));
+    assert.equal(craftGroups.length, 1);
+    const main = craftGroups[0].hooks.find((h) => /inject-once\.sh code-craft\.md /.test(h.command));
+    const specs = craftGroups[0].hooks.find((h) => /inject-once\.sh code-craft-specs\.md /.test(h.command));
+    assert.ok(specs, 'code-craft-specs.md entry missing from the group');
+    assert.equal(specs.command.replace('code-craft-specs.md', 'code-craft.md'), main.command);
+    assert.equal(specs.if, main.if);
+  });
+
   await t.test('every wired doc injects under the hook output ceiling', () => {
     const patternInputs = [{ file_path: 'x.ts' }, { command: 'git status' }, { command: 'gh pr view 1' }, { subagent_type: 'code-reviewer' }];
     for (const { doc, pattern } of entries) {
