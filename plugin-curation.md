@@ -54,6 +54,7 @@ A key-deleted-but-still-installed plugin is an untested enablement state — tom
 - `tdd`, `/learn` — from superpowers + affaan-m/ECC; ECC not installed.
 - `figma-design-to-code` — verbatim from the figma plugin.
 - `tailwind-v4` — from mastra-ai/mastra, near-verbatim; no vendor skill exists; v4 repos only. Refresh = re-pull, diff.
+- `humanizer` — from blader/humanizer main@a32f244; v3.1.0 no-invention rule restored. Refresh = diff upstream, keep those hunks.
 - `delete-list`, `delete-audit`, `shortcut-debt` — from DietrichGebert/ponytail v5.3.2, provenance in each file's header comment. Refresh = diff upstream `skills/ponytail-{review,audit,debt}`. Not installed: its ladder duplicates CLAUDE.md, its band claude-hud.
 - `code-reviewer`, `silent-failure-hunter`, `type-design-analyzer`, `comment-analyzer`, `pr-test-analyzer` — pr-review-toolkit 1.0.1 bodies; refresh = diff cache.
 
