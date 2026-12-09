@@ -51,10 +51,16 @@ if (cd "$HOME/.claude" && claude -p "$PROMPT" --output-format json --model opus 
   else
     mv "$marker" "$state/cursor"
   fi
+  # A rough phrase match, kept fixed so one week compares with the next: a changed list restarts the trend.
+  REMINDERS='recheck|(are|r) (u|you) sure|did (u|you) (check|verify|test|run|review|trim|harden|simplify|commit|squash|miss|overengineer)|review(ed)?\?|anything (pending|left)|miss(ed)? anything|over.?engineer|stop asking|dont ask|take ownership|why did (u|you)|u should have|be concise|dont understand'
+  prompts=$(cat "$digest"/*.md | grep -c '^user: ')
+  reminders=$(cat "$digest"/*.md | grep '^user: ' | grep -ciE "$REMINDERS")
+  rate=$(awk -v r="$reminders" -v u="$prompts" 'BEGIN { printf "%.1f", u ? 100 * r / u : 0 }')
+  printf '\n## Reminder rate\n%s per 100 typed prompts (%s of %s, across %s sessions).\n' "$rate" "$reminders" "$prompts" "$sessions" >> "$state/$day.md"
   proposals=$(grep -c '^## \(Absorb\|Save\)' "$state/$day.md")
   deferred=
   if [ -s "$digest/skipped.txt" ]; then deferred=", $(wc -l < "$digest/skipped.txt" | tr -d ' ') sessions deferred"; fi
-  osascript -e "display notification \"Weekly learn report ready: $proposals proposals$deferred\" with title \"Weekly learn\""
+  osascript -e "display notification \"Weekly learn report ready: $proposals proposals$deferred, $rate reminders per 100 prompts\" with title \"Weekly learn\""
   exit 0
 fi
 
