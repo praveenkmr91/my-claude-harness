@@ -3,7 +3,7 @@ description: Extract the most reusable lesson from this session, check it agains
 ---
 <!-- adapted from affaan-m/ECC@e482e57 commands/learn-eval.md -->
 
-1. **Pick one lesson** from this session: a corrected mistake, a non-obvious root cause, a tool or library quirk, a convention confirmed by the user. Skip typos, one-off outages and anything the repo or git history already records.
+1. **Pick one lesson** from this session: a corrected mistake, a non-obvious root cause, a tool or library quirk, a convention confirmed by the user. Skip typos, one-off outages and anything the repo, git history or the ticket thread already records; a pick that fails this is shown as a one-line Drop, never drafted.
 
 2. **Overlap check.** Grep by keyword, and read the hits, across:
    - `~/.claude/CLAUDE.md` and the rule docs it points to
